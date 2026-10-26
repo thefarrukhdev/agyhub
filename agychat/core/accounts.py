@@ -51,7 +51,18 @@ def get_ide_email(cred: dict) -> str:
 def get_cli_email(cred: dict) -> str:
     if not cred or not isinstance(cred, dict):
         return ""
-    return extract_email_from_jwt(cred.get("id_token", ""))
+    email = cred.get("id_token_email") or cred.get("email")
+    if email:
+        return email
+    jwt_email = extract_email_from_jwt(cred.get("id_token", ""))
+    if jwt_email:
+        return jwt_email
+    tok = cred.get("token")
+    if isinstance(tok, dict):
+        tok_email = tok.get("id_token_email") or tok.get("email")
+        if tok_email:
+            return tok_email
+    return ""
 
 
 def load_saved_tokens() -> dict:
@@ -111,6 +122,20 @@ def clear_ide_cache() -> None:
 # ─── Keyring Helpers ──────────────────────────────────────────────────────────
 
 def get_keyring_token() -> Optional[dict]:
+    # 1. System secret-tool (CLI, zero Python dependencies, works on Arch/Linux)
+    try:
+        res = subprocess.run(
+            ["secret-tool", "lookup", "service", KEYRING_SERVICE, "username", KEYRING_USERNAME],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return json.loads(res.stdout.strip())
+    except Exception:
+        pass
+
+    # 2. Python secretstorage
     try:
         import secretstorage
         bus = secretstorage.dbus_init()
@@ -121,6 +146,7 @@ def get_keyring_token() -> Optional[dict]:
     except Exception:
         pass
 
+    # 3. Python keyring
     try:
         import keyring
         raw = keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME)
@@ -134,6 +160,30 @@ def get_keyring_token() -> Optional[dict]:
 
 def set_keyring_token(token_data: dict) -> bool:
     token_str = json.dumps(token_data)
+
+    # 1. System secret-tool
+    try:
+        res = subprocess.run(
+            [
+                "secret-tool",
+                "store",
+                "--label=Password for 'antigravity' on 'gemini'",
+                "service",
+                KEYRING_SERVICE,
+                "username",
+                KEYRING_USERNAME,
+            ],
+            input=token_str,
+            text=True,
+            capture_output=True,
+            timeout=3,
+        )
+        if res.returncode == 0:
+            return True
+    except Exception:
+        pass
+
+    # 2. Python secretstorage
     try:
         import secretstorage
         bus = secretstorage.dbus_init()
@@ -154,6 +204,7 @@ def set_keyring_token(token_data: dict) -> bool:
     except Exception:
         pass
 
+    # 3. Python keyring
     try:
         import keyring
         keyring.set_password(KEYRING_SERVICE, KEYRING_USERNAME, token_str)
@@ -165,6 +216,17 @@ def set_keyring_token(token_data: dict) -> bool:
 
 
 def delete_keyring_token() -> None:
+    # 1. System secret-tool
+    try:
+        subprocess.run(
+            ["secret-tool", "clear", "service", KEYRING_SERVICE, "username", KEYRING_USERNAME],
+            capture_output=True,
+            timeout=3,
+        )
+    except Exception:
+        pass
+
+    # 2. Python secretstorage
     try:
         import secretstorage
         bus = secretstorage.dbus_init()
@@ -177,6 +239,7 @@ def delete_keyring_token() -> None:
     except Exception:
         pass
 
+    # 3. Python keyring
     try:
         import keyring
         keyring.delete_password(KEYRING_SERVICE, KEYRING_USERNAME)
@@ -213,9 +276,10 @@ def synthesize_ide_from_cli(email: str, cli: dict) -> dict:
 def synthesize_cli_from_ide(ide: dict) -> dict:
     try:
         c = ide.get("credentials", {})
+        email = ide.get("email", "")
         if not c and "token" in ide:
             t = ide.get("token", {})
-            return {
+            res = {
                 "token": {
                     "access_token": t.get("access_token", ""),
                     "token_type": t.get("token_type", "Bearer"),
@@ -225,6 +289,9 @@ def synthesize_cli_from_ide(ide: dict) -> dict:
                 "auth_method": "consumer",
                 "id_token": ide.get("id_token", ""),
             }
+            if email or ide.get("id_token_email"):
+                res["id_token_email"] = email or ide.get("id_token_email")
+            return res
         exp_ms = c.get("expiry_date", 0)
         if exp_ms:
             dt = datetime.fromtimestamp(exp_ms / 1000.0, tz=timezone.utc)
@@ -232,7 +299,7 @@ def synthesize_cli_from_ide(ide: dict) -> dict:
         else:
             expiry_str = ""
 
-        return {
+        res = {
             "token": {
                 "access_token": c.get("access_token", ""),
                 "token_type": c.get("token_type", "Bearer"),
@@ -242,6 +309,9 @@ def synthesize_cli_from_ide(ide: dict) -> dict:
             "auth_method": "consumer",
             "id_token": c.get("id_token", ""),
         }
+        if email:
+            res["id_token_email"] = email
+        return res
     except Exception:
         return {}
 
@@ -294,10 +364,14 @@ def set_active_email(email: str) -> None:
     if isinstance(cli_format, dict):
         if not cli_format.get("auth_method"):
             cli_format["auth_method"] = "consumer"
+        cli_format["id_token_email"] = email
 
     ide_format = acct.get("ide_format")
     if not ide_format or not isinstance(ide_format, dict) or "credentials" not in ide_format:
         ide_format = synthesize_ide_from_cli(email, cli_format)
+
+    if isinstance(ide_format, dict):
+        ide_format["email"] = email
 
     if cli_format:
         set_keyring_token(cli_format)
@@ -337,6 +411,7 @@ def save_current_account() -> Tuple[bool, str]:
             tokens[source_email] = {}
         if not source_cli.get("auth_method"):
             source_cli["auth_method"] = "consumer"
+        source_cli["id_token_email"] = source_email
         tokens[source_email]["email"] = source_email
         tokens[source_email]["cli_format"] = source_cli
         ide_syn = synthesize_ide_from_cli(source_email, source_cli)
@@ -352,6 +427,8 @@ def save_current_account() -> Tuple[bool, str]:
         tokens[ide_email]["ide_format"] = ide_cred
         if not tokens[ide_email].get("cli_format"):
             tokens[ide_email]["cli_format"] = synthesize_cli_from_ide(ide_cred)
+        if isinstance(tokens[ide_email].get("cli_format"), dict):
+            tokens[ide_email]["cli_format"]["id_token_email"] = ide_email
         saved_any = True
 
     if saved_any:
@@ -582,6 +659,29 @@ def print_account_status() -> None:
     print(f"\n{BOLD}{CYAN}{'═' * W}{RESET}\n")
 
 
+def auto_switch_account() -> Tuple[bool, str]:
+    """Switch to an alternative account that has available quota or rotate."""
+    tokens = load_saved_tokens()
+    if not tokens:
+        return False, "No saved accounts available."
+    current = get_current_email()
+    best_email = None
+    best_limit = -1.0
+    for em, data in tokens.items():
+        if em == current:
+            continue
+        limit = data.get("last_limit", 100.0)
+        if limit > best_limit:
+            best_limit = limit
+            best_email = em
+    if not best_email:
+        return rotate_account()
+    ok, msg = switch_account(best_email)
+    if ok:
+        return True, f"Auto-switched to {best_email}"
+    return False, msg
+
+
 # ─── CLI Entrypoint for agy-oauth-manager compatibility ───────────────────────
 
 def cli_main() -> None:
@@ -593,6 +693,7 @@ def cli_main() -> None:
     group.add_argument("--status", action="store_true", help="Check limits across accounts")
     group.add_argument("--switch", type=str, metavar="EMAIL", help="Switch to account")
     group.add_argument("--delete", type=str, metavar="EMAIL", help="Delete account")
+    group.add_argument("--auto-switch", action="store_true", help="Auto switch to an account with quota")
     args = parser.parse_args()
 
     if args.save:
@@ -624,6 +725,14 @@ def cli_main() -> None:
         ok, msg = delete_account(args.delete)
         print(f"✅ {msg}" if ok else f"❌ {msg}", file=sys.stdout if ok else sys.stderr)
         sys.exit(0 if ok else 1)
+    elif args.auto_switch:
+        ok, msg = auto_switch_account()
+        if ok:
+            print(msg)
+            sys.exit(0)
+        else:
+            print(msg, file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":
