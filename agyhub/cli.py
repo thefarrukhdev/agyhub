@@ -377,6 +377,13 @@ def main():
                 elif key == 'a' and not input_buffer:
                     view_mode = "ACCOUNTS"
                     continue
+                elif key == 'c' and not input_buffer:
+                    print_account_status()
+                    print(f"{Colors.DIM}Press any key to view accounts...{Colors.RESET}")
+                    sys.stdout.flush()
+                    read_key()
+                    view_mode = "ACCOUNTS"
+                    continue
                 elif key == 'r' and not input_buffer:
                     view_mode = "RULES"
                     continue
@@ -460,6 +467,7 @@ def main():
                     print(f"  {Colors.BOLD}[  t  ]{Colors.RESET} Add or remove a tag from a session")
                     print(f"  {Colors.BOLD}[  p  ]{Colors.RESET} Pin or unpin a session")
                     print(f"  {Colors.BOLD}[  a  ]{Colors.RESET} Open Account Manager (Switch, Add, Limits)")
+                    print(f"  {Colors.BOLD}[  c  ]{Colors.RESET} Check limits across all saved accounts")
                     print(f"  {Colors.BOLD}[  r  ]{Colors.RESET} Open AI Rules Manager (Enable/Disable Senior Rules)")
                     print(f"  {Colors.BOLD}[ Tab ]{Colors.RESET} Cycle between Chats, Accounts, and Rules")
                     print(f"  {Colors.BOLD}[  q  ]{Colors.RESET} Quit the application\n")

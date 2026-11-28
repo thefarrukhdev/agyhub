@@ -3,9 +3,12 @@ import base64
 from contextlib import closing
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from datetime import datetime, timezone
 from typing import List, Dict, Tuple, Optional
 
@@ -441,6 +444,18 @@ def synthesize_ide_from_cli(email: str, cli: dict) -> dict:
         return {}
 
 
+def _build_cli_token_payload(token_src: dict, expiry_str: str = "") -> dict:
+    payload = {
+        "access_token": token_src.get("access_token", ""),
+        "token_type": token_src.get("token_type", "Bearer"),
+        "refresh_token": token_src.get("refresh_token", ""),
+    }
+    # Go's time.Time JSON unmarshaler rejects empty string ""; omit expiry unless populated.
+    if expiry_str:
+        payload["expiry"] = expiry_str
+    return payload
+
+
 def synthesize_cli_from_ide(ide: dict) -> dict:
     try:
         c = ide.get("credentials", {})
@@ -448,12 +463,7 @@ def synthesize_cli_from_ide(ide: dict) -> dict:
         if not c and "token" in ide:
             t = ide.get("token", {})
             res = {
-                "token": {
-                    "access_token": t.get("access_token", ""),
-                    "token_type": t.get("token_type", "Bearer"),
-                    "refresh_token": t.get("refresh_token", ""),
-                    "expiry": t.get("expiry", ""),
-                },
+                "token": _build_cli_token_payload(t, t.get("expiry", "")),
                 "auth_method": "consumer",
                 "id_token": ide.get("id_token", ""),
             }
@@ -468,12 +478,7 @@ def synthesize_cli_from_ide(ide: dict) -> dict:
             expiry_str = ""
 
         res = {
-            "token": {
-                "access_token": c.get("access_token", ""),
-                "token_type": c.get("token_type", "Bearer"),
-                "refresh_token": c.get("refresh_token", ""),
-                "expiry": expiry_str,
-            },
+            "token": _build_cli_token_payload(c, expiry_str),
             "auth_method": "consumer",
             "id_token": c.get("id_token", ""),
         }
@@ -487,8 +492,12 @@ def synthesize_cli_from_ide(ide: dict) -> dict:
 # ─── Core Account API ─────────────────────────────────────────────────────────
 
 def _normalize_cli_format(email: str, cli_format: dict) -> dict:
-    """Ensure CLI token payloads carry auth_method and id_token_email for agy 1.4+."""
+    """Ensure CLI token payloads carry auth_method, id_token_email, and valid Go time expiry."""
     normalized = dict(cli_format)
+    if isinstance(normalized.get("token"), dict) and normalized["token"].get("expiry") == "":
+        tok = dict(normalized["token"])
+        tok.pop("expiry", None)
+        normalized["token"] = tok
     if not normalized.get("auth_method"):
         normalized["auth_method"] = "consumer"
     if email:
@@ -743,36 +752,226 @@ def _pct_color(pct: float) -> str:
     elif pct >= 25: return YELLOW
     return RED
 
-def _format_refresh(iso_ts: str) -> str:
+def _parse_refresh_timestamp(ts_str: str) -> Optional[datetime]:
+    s = ts_str.strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    # Normalize space-separated short offsets like '2026-12-03 14:11 +05' -> '2026-12-03 14:11+05:00'
+    m = re.match(r"^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?)\s*([+-]\d{2})(?::?(\d{2}))?$", s)
+    if m:
+        hhmm = m.group(3) or "00"
+        s = f"{m.group(1)}{m.group(2)}:{hhmm}"
     try:
-        dt = datetime.fromisoformat(iso_ts.replace("Z", "+00:00"))
-        now = datetime.now(timezone.utc)
-        diff = dt - now
-        if diff.total_seconds() <= 0: return "refreshes soon"
-        total_min = int(diff.total_seconds() / 60)
-        h, m = divmod(total_min, 60)
-        return f"Refreshes in {h}h {m}m" if h > 0 else f"Refreshes in {m}m"
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
     except Exception:
-        return ""
+        return None
 
-def _parse_usage_tsv(output: str) -> dict:
+
+def _format_refresh(iso_ts: str) -> str:
+    dt = _parse_refresh_timestamp(iso_ts)
+    if dt is None:
+        return ""
+    now = datetime.now(timezone.utc)
+    diff = dt - now
+    if diff.total_seconds() <= 0:
+        return "refreshes soon"
+    total_min = int(diff.total_seconds() / 60)
+    h, m = divmod(total_min, 60)
+    return f"Refreshes in {h}h {m}m" if h > 0 else f"Refreshes in {m}m"
+
+
+def _compact_refresh(refresh: str) -> str:
+    if not refresh:
+        return "-"
+    if "soon" in refresh.lower():
+        return "soon"
+    m_h = re.search(r"(\d+h)", refresh)
+    if m_h:
+        return m_h.group(1)
+    m_m = re.search(r"(\d+m)", refresh)
+    if m_m:
+        return m_m.group(1)
+    return "-"
+
+
+def _parse_usage_output(output: str) -> Dict[str, List[dict]]:
+    """Parse `agy -p /usage` output in either TSV or space-aligned table format."""
     groups: Dict[str, List[dict]] = {}
-    for line in output.strip().split("\n"):
-        parts = line.split("\t")
-        if len(parts) < 3: continue
-        group, ltype, pct_str = parts[0].strip(), parts[1].strip(), parts[2].strip().replace("%", "")
-        iso_ts = parts[3].strip() if len(parts) > 3 else ""
-        try: pct = float(pct_str)
-        except Exception: continue
-        if group not in groups: groups[group] = []
-        groups[group].append({"type": ltype, "pct": pct, "refresh": _format_refresh(iso_ts)})
+    for raw_line in output.strip().splitlines():
+        line = raw_line.strip()
+        if not line or line.lower().startswith("quota:"):
+            continue
+        if "\t" in line:
+            parts = [p.strip() for p in line.split("\t")]
+        else:
+            parts = [p.strip() for p in re.split(r"\s{2,}", line)]
+        if len(parts) < 3:
+            continue
+        group, ltype, pct_str = parts[0], parts[1], parts[2].replace("%", "").strip()
+        ts_str = parts[3] if len(parts) > 3 else ""
+        try:
+            pct = float(pct_str)
+        except ValueError:
+            continue
+        groups.setdefault(group, []).append({
+            "type": ltype,
+            "pct": pct,
+            "refresh": _format_refresh(ts_str),
+        })
     return groups
+
+
+_parse_usage_tsv = _parse_usage_output
+
+_AUTH_PROMPT_MARKERS = (
+    "accounts.google.com",
+    "authentication required",
+    "you are not logged into antigravity",
+    "invalid_grant",
+)
+
+
+def _find_agy_binary() -> Optional[str]:
+    """Locate the `agy` executable across PATH and standard user install locations."""
+    found = shutil.which("agy")
+    if found:
+        return found
+    names = ["agy.exe", "agy.cmd", "agy"] if sys.platform == "win32" else ["agy"]
+    candidates = [
+        os.path.expanduser("~/.local/bin"),
+        os.path.expanduser("~/.gemini/antigravity-cli/bin"),
+        "/usr/local/bin",
+        "/opt/homebrew/bin",
+    ]
+    for directory in candidates:
+        for name in names:
+            path = os.path.join(directory, name)
+            if os.path.isfile(path) and os.access(path, os.X_OK):
+                return path
+    return None
+
+
+def _run_agy_usage(agy_bin: str, timeout: int = 25) -> Tuple[int, str, str, bool]:
+    """Run `agy -p /usage`, terminating promptly if interactive OAuth login is triggered."""
+    env = os.environ.copy()
+    if sys.platform != "win32":
+        env["BROWSER"] = "/bin/false"
+    env.pop("DISPLAY", None)
+    env.pop("WAYLAND_DISPLAY", None)
+
+    proc = subprocess.Popen(
+        [agy_bin, "-p", "/usage"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+
+    out_chunks: List[str] = []
+    err_chunks: List[str] = []
+    auth_event = threading.Event()
+
+    def _drain(stream, target: List[str]) -> None:
+        if stream is None:
+            return
+        try:
+            for line in iter(stream.readline, ""):
+                target.append(line)
+                low = line.lower()
+                if any(marker in low for marker in _AUTH_PROMPT_MARKERS):
+                    auth_event.set()
+        except Exception:
+            pass
+        finally:
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+    t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
+    t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
+    t_out.start()
+    t_err.start()
+
+    deadline = time.monotonic() + timeout
+    while proc.poll() is None:
+        if auth_event.is_set():
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2)
+            t_out.join(timeout=1)
+            t_err.join(timeout=1)
+            return proc.returncode or 1, "".join(out_chunks), "".join(err_chunks), True
+        if time.monotonic() >= deadline:
+            proc.kill()
+            proc.wait(timeout=2)
+            t_out.join(timeout=1)
+            t_err.join(timeout=1)
+            raise subprocess.TimeoutExpired(cmd=[agy_bin, "-p", "/usage"], timeout=timeout)
+        time.sleep(0.05)
+
+    t_out.join(timeout=1)
+    t_err.join(timeout=1)
+    return proc.returncode or 0, "".join(out_chunks), "".join(err_chunks), auth_event.is_set()
+
+
+def _first_detail_line(text: str, limit: int = 80) -> str:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped[: limit - 3] + "..." if len(stripped) > limit else stripped
+    return ""
+
+
+def _restore_account_state(
+    orig_keyring: Optional[dict],
+    orig_cli: Optional[dict],
+    orig_ide: Optional[dict],
+) -> None:
+    if orig_keyring:
+        set_keyring_token(orig_keyring)
+    else:
+        delete_keyring_token()
+
+    if orig_ide:
+        write_json_file(IDE_CRED_FILE, orig_ide)
+    elif os.path.exists(IDE_CRED_FILE):
+        try:
+            os.remove(IDE_CRED_FILE)
+        except Exception:
+            pass
+
+    if orig_cli:
+        write_json_file(CLI_CRED_FILE, orig_cli)
+    elif os.path.exists(CLI_CRED_FILE):
+        try:
+            os.remove(CLI_CRED_FILE)
+        except Exception:
+            pass
+
+    clear_ide_cache()
 
 
 def print_account_status() -> None:
     tokens = load_saved_tokens()
     if not tokens:
         print("No accounts saved.")
+        return
+
+    agy_bin = _find_agy_binary()
+    if not agy_bin:
+        print(f"{RED}❌  'agy' CLI not found in PATH. Install Antigravity CLI to check limits.{RESET}")
         return
 
     orig_keyring = get_keyring_token()
@@ -785,98 +984,81 @@ def print_account_status() -> None:
     print(f"{BOLD}{CYAN}  🤖  ANTIGRAVITY ACCOUNTS & RATE LIMITS{RESET}")
     print(f"{BOLD}{CYAN}{'═' * W}{RESET}")
 
-    for email in tokens.keys():
-        is_active = (email == orig_email)
-        badge = f"{GREEN}● ACTIVE{RESET}" if is_active else f"{DIM}○ saved {RESET}"
+    try:
+        for email in list(tokens.keys()):
+            is_active = (email == orig_email)
+            badge = f"{GREEN}● ACTIVE{RESET}" if is_active else f"{DIM}○ saved {RESET}"
 
-        print(f"\n  {BOLD}{WHITE}{email}{RESET}  {badge}")
-        print(f"  {DIM}{'─' * (W - 2)}{RESET}")
-        print(f"  {DIM}Fetching limits...{RESET}", end="\r")
-        sys.stdout.flush()
+            print(f"\n  {BOLD}{WHITE}{email}{RESET}  {badge}")
+            print(f"  {DIM}{'─' * (W - 2)}{RESET}")
+            print(f"  {DIM}Fetching limits...{RESET}", end="\r")
+            sys.stdout.flush()
 
-        try:
-            set_active_email(email)
-        except Exception:
-            print(" " * 40, end="\r")
-            print(f"  {RED}❌  Could not activate account{RESET}")
-            continue
-
-        env = os.environ.copy()
-        env["BROWSER"] = "/bin/false"
-        env.pop("DISPLAY", None)
-        env.pop("WAYLAND_DISPLAY", None)
-        try:
-            res = subprocess.run(["agy", "-p", "/usage"], capture_output=True, text=True, timeout=12, stdin=subprocess.DEVNULL, env=env)
-            combined = res.stderr + res.stdout
-            if "accounts.google.com" in combined or "login" in combined.lower() or "authorization" in combined.lower():
+            try:
+                set_active_email(email)
+            except Exception as e:
                 print(" " * 40, end="\r")
-                print(f"  {RED}❌  Token expired (Login required){RESET}")
+                print(f"  {RED}❌  Could not activate account: {e}{RESET}")
                 continue
-        except subprocess.TimeoutExpired:
+
+            try:
+                rc, stdout, stderr, auth_failed = _run_agy_usage(agy_bin, timeout=25)
+            except subprocess.TimeoutExpired:
+                print(" " * 40, end="\r")
+                print(f"  {RED}❌  Timeout (Waiting for response){RESET}")
+                tokens[email]["last_limit"] = -1
+                continue
+            except OSError as e:
+                print(" " * 40, end="\r")
+                print(f"  {RED}❌  Failed to invoke 'agy': {e}{RESET}")
+                tokens[email]["last_limit"] = -1
+                continue
+
             print(" " * 40, end="\r")
-            print(f"  {RED}❌  Timeout (Waiting for auth){RESET}")
-            subprocess.run(["pkill", "-f", "agy -p /usage"], capture_output=True)
-            continue
-        except OSError as e:
-            print(" " * 40, end="\r")
-            print(f"  {RED}❌  Failed to invoke 'agy': {e}{RESET}")
-            continue
+            groups = _parse_usage_output(stdout) if stdout.strip() else {}
+            if not groups:
+                combined = f"{stderr}\n{stdout}".lower()
+                if auth_failed or any(m in combined for m in (*_AUTH_PROMPT_MARKERS, "login", "authorization")):
+                    print(f"  {RED}❌  Token expired (Login required){RESET}")
+                else:
+                    detail = _first_detail_line(stderr) or _first_detail_line(stdout)
+                    suffix = f" ({detail})" if detail else ""
+                    print(f"  {RED}❌  Could not fetch limits{suffix}{RESET}")
+                tokens[email]["last_limit"] = -1
+                continue
 
-        print(" " * 40, end="\r")
-        if res.returncode != 0 or not res.stdout.strip():
-            print(f"  {RED}❌  Could not fetch limits{RESET}")
-            tokens[email]["last_limit"] = -1
-            continue
+            overall_limit = 0.0
+            for group_name, limits in groups.items():
+                upper_g = group_name.upper()
+                g_name = "Gemini" if "GEMINI" in upper_g else "Claude/GPT" if "CLAUDE" in upper_g else group_name[:10]
+                lim_strs = []
+                for lim in limits:
+                    pct, ltype, refresh = lim["pct"], lim["type"], lim["refresh"]
+                    ref = _compact_refresh(refresh)
+                    label = "W" if "Weekly" in ltype else "5H" if "Five" in ltype else "L"
 
-        groups = _parse_usage_tsv(res.stdout)
-        overall_limit = 0.0
-        for group_name, limits in groups.items():
-            upper_g = group_name.upper()
-            g_name = "Gemini" if "GEMINI" in upper_g else "Claude/GPT" if "CLAUDE" in upper_g else group_name[:10]
-            lim_strs = []
-            for lim in limits:
-                pct, ltype, refresh = lim["pct"], lim["type"], lim["refresh"]
-                ref = refresh.replace("Refreshes in ", "").strip()
-                if "h" in ref: ref = ref.split("h")[0] + "h"
-                elif "m" in ref: ref = ref.split("m")[0] + "m"
-                else: ref = "-"
-                label = "W" if "Weekly" in ltype else "5H" if "Five" in ltype else "L"
+                    if "gemini" in group_name.lower():
+                        if "five" in ltype.lower() or overall_limit == 0.0:
+                            overall_limit = pct
 
-                if "gemini" in group_name.lower():
-                    if "five" in ltype.lower() or overall_limit == 0.0:
-                        overall_limit = pct
+                    filled = round(pct / 100 * 10)
+                    bar = "█" * filled + "░" * (10 - filled)
+                    c_bar = f"{DIM}[{RESET}{_pct_color(pct)}{bar}{RESET}{DIM}]{RESET}"
+                    lim_strs.append(f"{DIM}{label}:{RESET} {c_bar} {_pct_color(pct)}{pct:>3.0f}%{RESET} {DIM}({ref}){RESET}")
 
-                filled = round(pct / 100 * 10)
-                bar = "█" * filled + "░" * (10 - filled)
-                c_bar = f"{DIM}[{RESET}{_pct_color(pct)}{bar}{RESET}{DIM}]{RESET}"
-                lim_strs.append(f"{DIM}{label}:{RESET} {c_bar} {_pct_color(pct)}{pct:>3.0f}%{RESET} {DIM}({ref}){RESET}")
+                print(f"    {BOLD}{g_name:<10}{RESET} " + f" {DIM}│{RESET} ".join(lim_strs))
 
-            print(f"    {BOLD}{g_name:<10}{RESET} " + f" {DIM}│{RESET} ".join(lim_strs))
+            tokens[email]["last_limit"] = overall_limit
 
-        tokens[email]["last_limit"] = overall_limit
+        # Sort & persist
+        sorted_emails = sorted(tokens.keys(), key=lambda e: tokens[e].get("last_limit", -1), reverse=True)
+        sorted_tokens = {e: tokens[e] for e in sorted_emails}
+        save_tokens(sorted_tokens)
+    except KeyboardInterrupt:
+        print(f"\n  {YELLOW}⚠️  Cancelled. Restoring active account...{RESET}")
+    finally:
+        _restore_account_state(orig_keyring, orig_cli, orig_ide)
 
-    # Sort & persist
-    sorted_emails = sorted(tokens.keys(), key=lambda e: tokens[e].get("last_limit", -1), reverse=True)
-    sorted_tokens = {e: tokens[e] for e in sorted_emails}
-    save_tokens(sorted_tokens)
-
-    # Restore initial state
-    if orig_keyring:
-        set_keyring_token(orig_keyring)
-    else:
-        delete_keyring_token()
-
-    if orig_ide: write_json_file(IDE_CRED_FILE, orig_ide)
-    elif os.path.exists(IDE_CRED_FILE):
-        try: os.remove(IDE_CRED_FILE)
-        except Exception: pass
-
-    if orig_cli: write_json_file(CLI_CRED_FILE, orig_cli)
-    elif os.path.exists(CLI_CRED_FILE):
-        try: os.remove(CLI_CRED_FILE)
-        except Exception: pass
-
-    clear_ide_cache()
     print(f"\n{BOLD}{CYAN}{'═' * W}{RESET}\n")
 
 
