@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 from agyhub import cli
-from agyhub.core import accounts
+from agyhub.core import accounts, session
 from agyhub.ui.accounts_table import print_accounts_table
 
 
@@ -332,6 +332,133 @@ class CliAndUiRegressionTests(unittest.TestCase):
             cli.main()
         mock_status.assert_called_once()
         mock_acct_tbl.assert_called_once()
+
+
+class AutoSwitchTests(_FakeEnvMixin, unittest.TestCase):
+    def test_extract_quota_metrics_ranks_partial_zero_below_full_account(self):
+        partial = {
+            "Gemini Models": [{"type": "Weekly", "pct": 99.0}, {"type": "Five Hour", "pct": 97.0}],
+            "Claude and GPT models": [{"type": "Weekly", "pct": 50.0}, {"type": "Five Hour", "pct": 0.0}],
+        }
+        full = {
+            "Gemini Models": [{"type": "Weekly", "pct": 100.0}, {"type": "Five Hour", "pct": 100.0}],
+            "Claude and GPT models": [{"type": "Weekly", "pct": 100.0}, {"type": "Five Hour", "pct": 100.0}],
+        }
+        p_overall, p_groups = accounts._extract_quota_metrics(partial)
+        f_overall, f_groups = accounts._extract_quota_metrics(full)
+        self.assertEqual(p_groups, {"gemini": 97.0, "claude": 0.0})
+        self.assertEqual(f_groups, {"gemini": 100.0, "claude": 100.0})
+        self.assertLess(p_overall, f_overall)
+
+    def test_auto_switch_does_not_self_rotate_with_single_account(self):
+        accounts.save_tokens({
+            "only@gmail.com": {"email": "only@gmail.com", "cli_format": {"token": {"access_token": "1"}, "id_token_email": "only@gmail.com"}},
+        })
+        with mock.patch.object(accounts, "get_current_email", return_value="only@gmail.com"):
+            ok, msg = accounts.auto_switch_account(verify_quota=False)
+        self.assertFalse(ok)
+        self.assertIn("No other saved accounts", msg)
+
+    def test_auto_switch_verifies_live_quota_skips_zero_and_restores_on_failure(self):
+        accounts.save_tokens({
+            "curr@gmail.com": {"email": "curr@gmail.com", "last_limit": 100.0, "cli_format": {"token": {"access_token": "c"}, "id_token_email": "curr@gmail.com"}},
+            "zero@gmail.com": {"email": "zero@gmail.com", "last_limit": 90.0, "cli_format": {"token": {"access_token": "z"}, "id_token_email": "zero@gmail.com"}},
+            "good@gmail.com": {"email": "good@gmail.com", "last_limit": 80.0, "cli_format": {"token": {"access_token": "g"}, "id_token_email": "good@gmail.com"}},
+        })
+        orig = {"token": {"access_token": "c"}, "id_token_email": "curr@gmail.com"}
+        activated = []
+
+        def fake_set_active(em):
+            activated.append(em)
+
+        def fake_usage(_bin, timeout=15):
+            em = activated[-1]
+            if em == "zero@gmail.com":
+                # Gemini available, Claude exhausted!
+                return 0, "Gemini Models\tFive Hour Limit Remaining\t95%\t2026-12-03T09:00:00Z\nClaude and GPT models\tFive Hour Limit Remaining\t0%\t2026-12-03T09:00:00Z\n", "", False
+            return 0, "Gemini Models\tFive Hour Limit Remaining\t80%\t2026-12-03T09:00:00Z\nClaude and GPT models\tFive Hour Limit Remaining\t60%\t2026-12-03T09:00:00Z\n", "", False
+
+        with mock.patch.object(accounts, "_find_agy_binary", return_value="/usr/bin/agy"), \
+             mock.patch.object(accounts, "get_current_email", return_value="curr@gmail.com"), \
+             mock.patch.object(accounts, "get_keyring_token", return_value=orig), \
+             mock.patch.object(accounts, "set_active_email", side_effect=fake_set_active), \
+             mock.patch.object(accounts, "_run_agy_usage", side_effect=fake_usage):
+            ok, msg = accounts.auto_switch_account(model_group="claude", verify_quota=True)
+
+        self.assertTrue(ok, msg)
+        self.assertIn("good@gmail.com", msg)
+        self.assertEqual(activated[-1], "good@gmail.com")
+        saved = accounts.load_saved_tokens()
+        self.assertIn("exhausted_at", saved["curr@gmail.com"])
+        self.assertIn("exhausted_at", saved["zero@gmail.com"])
+        self.assertNotIn("exhausted_at", saved["good@gmail.com"])
+
+    def test_auto_switch_restores_original_account_when_all_exhausted(self):
+        accounts.save_tokens({
+            "curr@gmail.com": {"email": "curr@gmail.com", "last_limit": 50.0, "cli_format": {"token": {"access_token": "c"}, "id_token_email": "curr@gmail.com"}},
+            "other@gmail.com": {"email": "other@gmail.com", "last_limit": 50.0, "cli_format": {"token": {"access_token": "o"}, "id_token_email": "other@gmail.com"}},
+        })
+        orig = {"token": {"access_token": "c"}, "id_token_email": "curr@gmail.com"}
+
+        with mock.patch.object(accounts, "_find_agy_binary", return_value="/usr/bin/agy"), \
+             mock.patch.object(accounts, "get_current_email", return_value="curr@gmail.com"), \
+             mock.patch.object(accounts, "get_keyring_token", return_value=orig), \
+             mock.patch.object(accounts, "set_active_email"), \
+             mock.patch.object(accounts, "_run_agy_usage", return_value=(1, "", "Authentication required", True)), \
+             mock.patch.object(accounts, "_restore_account_state") as mock_restore:
+            ok, msg = accounts.auto_switch_account(verify_quota=True)
+
+        self.assertFalse(ok)
+        self.assertIn("exhausted", msg.lower())
+        mock_restore.assert_called_once()
+        self.assertEqual(mock_restore.call_args[0][0], orig)
+
+    def test_live_log_watcher_switches_on_executor_429_and_resumes_conversation(self):
+        # First spawned fake agy writes a monitor 429 (must be ignored!) then executor 429 (must trigger switch),
+        # then waits until terminated by watcher; second spawned agy verifies --conversation <uuid> and exits 0.
+        accounts.save_tokens({
+            "a@gmail.com": {"email": "a@gmail.com", "cli_format": {"token": {"access_token": "a"}, "id_token_email": "a@gmail.com"}},
+            "b@gmail.com": {"email": "b@gmail.com", "cli_format": {"token": {"access_token": "b"}, "id_token_email": "b@gmail.com"}},
+        })
+        conv_id = "a05c6066-c89f-428d-9a19-e1eaf4796c04"
+        first_script = (
+            "import sys, time; "
+            "lp = sys.argv[1]; "
+            f"open(lp, 'a').write('applyAuthResult: email=a@gmail.com, authMethod=consumer\\n' "
+            f"+ 'Propagating selected model override to backend: label=\"Claude Opus\"\\n' "
+            f"+ 'Forwarding user message to conversation {conv_id}\\n' "
+            "+ 'Monitor severe_internal_risks_agy FINISHED: reason=\"RESOURCE_EXHAUSTED (code 429)\"\\n'); "
+            "time.sleep(0.4); "
+            "open(lp, 'a').write('E1128 18:54:22 errorreport.go:282] agent executor error: generating and executing: transport error (ResourceExhausted, HTTP 429): Individual quota reached.\\n'); "
+            "time.sleep(10)"
+        )
+        second_script = "import sys; sys.exit(0)"
+        seen_cmds = []
+        real_popen = subprocess.Popen
+
+        def fake_popen(cmd, **kw):
+            seen_cmds.append(list(cmd))
+            lp = cmd[cmd.index("--log-file") + 1]
+            if len(seen_cmds) == 1:
+                return real_popen([sys.executable, "-c", first_script, lp], **kw)
+            return real_popen([sys.executable, "-c", second_script], **kw)
+
+        buf = io.StringIO()
+        with mock.patch.object(accounts, "_find_agy_binary", return_value="/fake/agy"), \
+             mock.patch.object(accounts, "auto_switch_account", return_value=(True, "Auto-switched to b@gmail.com (Claude/GPT 100%)")) as mock_switch, \
+             mock.patch("subprocess.Popen", side_effect=fake_popen), \
+             mock.patch("sys.stdout", buf):
+            session._run_agy_with_retry(["agy"], auto_switch=True)
+
+        self.assertEqual(len(seen_cmds), 2)
+        self.assertIn("--conversation", seen_cmds[1])
+        self.assertIn(conv_id, seen_cmds[1])
+        mock_switch.assert_called_once_with(
+            model_group="claude",
+            verify_quota=True,
+            exhausted_email="a@gmail.com",
+        )
+        self.assertIn("Auto-switched to b@gmail.com", buf.getvalue())
 
 
 if __name__ == "__main__":

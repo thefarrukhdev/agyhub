@@ -20,7 +20,7 @@ A fast, lightweight Terminal User Interface (TUI) to view, manage, and seamlessl
 
 ## ✨ Features
 
-- **🔐 Multi-Account & Limits Checker**: Syncs multiple Antigravity IDE and CLI accounts seamlessly. Press `c` to instantly view and switch between accounts based on remaining limits (`flash`, `pro`, `flash_lite`) across all your emails! Gracefully handles expired tokens.
+- **🔐 Multi-Account, Live Auto-Switch & Limits Checker**: Syncs multiple Antigravity IDE and CLI accounts seamlessly. Press `c` to check quotas across all your emails, and when a session hits a 429 quota limit (`RESOURCE_EXHAUSTED`), AgyHub automatically switches to an account with remaining quota and resumes the conversation!
 - **🧠 Built-in Senior AI Rules Manager**: Seamlessly manages and activates elite Antigravity/Gemini AI rules (`senior-developer`, `cli-permissions`, `security-and-secrets`). Press `r` in the TUI to toggle or use `--rules` / `--install-rules` to elevate your AI agent to an autonomous, senior-level software engineer!
 - **🌍 Multilingual (i18n)**: Fully supports English (`en`), Russian (`ru`), and Uzbek (`uz`). Auto-detects your system language or can be set manually via `--lang`.
 - **🎨 Stunning Interactive UI**: Beautiful box-drawn terminal tables with modern ANSI colors, complete with **Live Keyboard Navigation**! Use arrow keys `↑/↓` to select, `Enter` to resume, `s` for live filtering, `t` to tag, and `p` to pin right from the UI.
@@ -70,6 +70,8 @@ agyhub --add-account          # Auto-detect and save current login
 agyhub --limits               # Live rate limits across all accounts
 agyhub --switch-account user@gmail.com # Switch active account
 agyhub --rotate-account       # Quickly rotate to the next account
+agyhub --auto-switch          # Switch to another account with remaining quota
+agyhub --no-auto-switch 5     # Resume session #5 without live 429 auto-switching
 agyhub --rules                # View status of Gemini AI rules
 agyhub --install-rules        # Activate all senior AI rules into ~/.gemini/config/rules/
 agyhub --lang uz              # Switch the UI to Uzbek permanently

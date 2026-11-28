@@ -123,47 +123,222 @@ def resolve_session_selection(select_str: str, sessions: List[Dict]) -> Optional
     return None
 
 
-def _run_agy_with_retry(cmd: List[str]):
+_EXECUTOR_QUOTA_RE = re.compile(
+    r"(?:agent executor error|generating and executing).*?(?:ResourceExhausted|RESOURCE_EXHAUSTED|QUOTA_EXHAUSTED|HTTP 429|code 429|Individual quota reached|exhausted your quota)"
+    r"|You have exhausted your quota on this model",
+    re.IGNORECASE,
+)
+_LOG_EMAIL_RE = re.compile(r"applyAuthResult:\s*email=([^,\s]+)")
+_LOG_MODEL_RE = re.compile(r'Propagating selected model override to backend:\s*label="([^"]+)"')
+_LOG_CONV_RE = re.compile(
+    r"(?:Resuming conversation|Forwarding user message to conversation|Streaming conversation)\s+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
+    re.IGNORECASE,
+)
+
+
+def _infer_model_group(label: str) -> str:
+    low = label.lower()
+    if "claude" in low or "gpt" in low:
+        return "claude"
+    if "gemini" in low:
+        return "gemini"
+    return ""
+
+
+def _terminate_agy_gracefully(proc) -> None:
+    import signal
     import subprocess
-    import shutil
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "posix":
+            proc.send_signal(signal.SIGINT)
+        else:
+            proc.terminate()
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=2)
+    except Exception:
+        pass
+
+
+def _watch_agy_log(
+    log_path: str,
+    proc,
+    stop_event,
+    state: Dict[str, str],
+) -> None:
+    """Monitor per-session agy log for hard 429 quota exhaustion and auto-switch accounts."""
+    import time
+    from agyhub.core.accounts import auto_switch_account
+
+    offset = 0
+    last_attempt_at = 0.0
+
+    while not stop_event.is_set() and proc.poll() is None:
+        try:
+            if os.path.exists(log_path):
+                with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+                    f.seek(offset)
+                    chunk = f.read()
+                    offset = f.tell()
+                if chunk:
+                    quota_hit = False
+                    for line in chunk.splitlines():
+                        m_email = _LOG_EMAIL_RE.search(line)
+                        if m_email:
+                            state["email"] = m_email.group(1)
+                        m_model = _LOG_MODEL_RE.search(line)
+                        if m_model:
+                            grp = _infer_model_group(m_model.group(1))
+                            if grp:
+                                state["model_group"] = grp
+                        m_conv = _LOG_CONV_RE.search(line)
+                        if m_conv:
+                            state["conv_id"] = m_conv.group(1)
+                        if _EXECUTOR_QUOTA_RE.search(line):
+                            quota_hit = True
+
+                    if quota_hit and (time.monotonic() - last_attempt_at) > 15.0:
+                        last_attempt_at = time.monotonic()
+                        time.sleep(0.25)
+                        ok, msg = auto_switch_account(
+                            model_group=state.get("model_group", ""),
+                            verify_quota=True,
+                            exhausted_email=state.get("email") or None,
+                        )
+                        if ok:
+                            state["switched_msg"] = msg
+                            _terminate_agy_gracefully(proc)
+                            return
+        except Exception:
+            pass
+        stop_event.wait(0.25)
+
+
+def _run_agy_with_retry(cmd: List[str], auto_switch: bool = True) -> None:
+    import subprocess
     import sys
+    import tempfile
+    import threading
+    import time
+    from agyhub.core.accounts import _find_agy_binary, auto_switch_account, get_saved_accounts
     from agyhub.ui.colors import Colors
 
-    bin_path = shutil.which("agy-oauth-manager")
-    
+    try:
+        import termios
+    except ImportError:
+        termios = None  # type: ignore[assignment]
+
+    agy_bin = _find_agy_binary() or cmd[0]
+    current_cmd = [agy_bin] + cmd[1:]
+
     while True:
-        # Run agy in the foreground, inheriting stdin/stdout for TTY
-        result = subprocess.run(cmd)
-        
-        # If exit code is 0, it means normal exit (user typed exit, or clean stop)
-        if result.returncode == 0:
-            break
-            
-        # Non-zero exit code: possible quota error (429) or other crash.
-        if bin_path:
-            print(f"\n{Colors.DIM}Session ended with an error (e.g., Quota Exhausted).{Colors.RESET}")
-            print(f"{Colors.YELLOW}Checking for other accounts with limits...{Colors.RESET}")
-            
-            res = subprocess.run([bin_path, "--auto-switch"], capture_output=True, text=True)
-            if res.returncode == 0:
-                out_msg = res.stdout.strip()
-                if out_msg:
-                    print(f"\n{Colors.GREEN}✨ {out_msg}{Colors.RESET}")
-                    print(f"{Colors.CYAN}Automatically resuming session...{Colors.RESET}\n")
-                    import time
-                    time.sleep(1)
-                    continue
-                else:
-                    # Current account was fine, so it wasn't a quota error. Just break.
-                    break
+        saved_tty = None
+        stdin_fd = None
+        if termios is not None and sys.stdin.isatty():
+            try:
+                stdin_fd = sys.stdin.fileno()
+                saved_tty = termios.tcgetattr(stdin_fd)
+            except Exception:
+                saved_tty = None
+
+        log_path = ""
+        stop_event = threading.Event()
+        watcher: Optional[threading.Thread] = None
+        watch_state: Dict[str, str] = {}
+
+        if "--conversation" in current_cmd:
+            try:
+                idx = current_cmd.index("--conversation")
+                if idx + 1 < len(current_cmd):
+                    watch_state["conv_id"] = current_cmd[idx + 1]
+            except ValueError:
+                pass
+
+        try:
+            if auto_switch:
+                tf = tempfile.NamedTemporaryFile(prefix="agyhub_agy_", suffix=".log", delete=False)
+                log_path = tf.name
+                tf.close()
+                launch_cmd = [current_cmd[0], "--log-file", log_path] + current_cmd[1:]
             else:
-                print(f"{Colors.RED}❌ All accounts have exhausted their limits.{Colors.RESET}")
-                break
-        else:
+                launch_cmd = list(current_cmd)
+
+            proc = subprocess.Popen(launch_cmd)
+            if auto_switch and len(get_saved_accounts()) >= 2:
+                watcher = threading.Thread(
+                    target=_watch_agy_log,
+                    args=(log_path, proc, stop_event, watch_state),
+                    daemon=True,
+                )
+                watcher.start()
+
+            rc = proc.wait()
+        finally:
+            stop_event.set()
+            if watcher is not None:
+                watcher.join(timeout=1.5)
+            if log_path and os.path.exists(log_path):
+                try:
+                    os.unlink(log_path)
+                except Exception:
+                    pass
+            if termios is not None and saved_tty is not None and stdin_fd is not None:
+                try:
+                    termios.tcsetattr(stdin_fd, termios.TCSADRAIN, saved_tty)
+                except Exception:
+                    pass
+
+        switched_msg = watch_state.get("switched_msg")
+        if switched_msg:
+            if sys.stdout.isatty():
+                sys.stdout.write("\033[?1049l\033[?25h\033[0m\n")
+                sys.stdout.flush()
+            email_note = f" on {watch_state['email']}" if watch_state.get("email") else ""
+            print(f"\n{Colors.YELLOW}⚡ Quota exhausted{email_note}.{Colors.RESET}")
+            print(f"{Colors.GREEN}✨ {switched_msg}{Colors.RESET}")
+            print(f"{Colors.CYAN}🔄 Resuming conversation automatically...{Colors.RESET}\n")
+            conv_id = watch_state.get("conv_id")
+            if conv_id:
+                current_cmd = [agy_bin, "--conversation", conv_id]
+            time.sleep(0.8)
+            continue
+
+        if rc == 0:
             break
 
-def execute_resume_session(session_id: str):
-    _run_agy_with_retry(["agy", "--conversation", session_id])
+        if not auto_switch or len(get_saved_accounts()) < 2:
+            break
 
-def execute_new_session():
-    _run_agy_with_retry(["agy"])
+        print(f"\n{Colors.DIM}Session ended with an error (exit {rc}).{Colors.RESET}")
+        print(f"{Colors.YELLOW}Checking for other accounts with limits...{Colors.RESET}")
+        ok, msg = auto_switch_account(
+            model_group=watch_state.get("model_group", ""),
+            verify_quota=True,
+            exhausted_email=watch_state.get("email") or None,
+        )
+        if ok:
+            print(f"\n{Colors.GREEN}✨ {msg}{Colors.RESET}")
+            print(f"{Colors.CYAN}🔄 Automatically resuming session...{Colors.RESET}\n")
+            conv_id = watch_state.get("conv_id")
+            if conv_id:
+                current_cmd = [agy_bin, "--conversation", conv_id]
+            time.sleep(0.8)
+            continue
+
+        print(f"{Colors.RED}❌ {msg}{Colors.RESET}")
+        break
+
+
+def execute_resume_session(session_id: str, auto_switch: bool = True):
+    _run_agy_with_retry(["agy", "--conversation", session_id], auto_switch=auto_switch)
+
+
+def execute_new_session(auto_switch: bool = True):
+    _run_agy_with_retry(["agy"], auto_switch=auto_switch)

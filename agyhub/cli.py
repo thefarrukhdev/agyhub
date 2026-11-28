@@ -25,6 +25,7 @@ from agyhub.core.accounts import (
     save_current_account,
     delete_account,
     rotate_account,
+    auto_switch_account,
     print_account_status,
     add_account_from_raw_token,
 )
@@ -210,6 +211,8 @@ def main():
     parser.add_argument("--add-account", action="store_true", help="Capture and save active account login")
     parser.add_argument("--switch-account", type=str, metavar="EMAIL", help="Switch active Antigravity account")
     parser.add_argument("--rotate-account", action="store_true", help="Rotate to next saved Antigravity account")
+    parser.add_argument("--auto-switch", action="store_true", help="Auto-switch to another account with remaining quota")
+    parser.add_argument("--no-auto-switch", action="store_true", help="Disable automatic account switching on quota exhaustion")
     parser.add_argument("-c", "--limits", action="store_true", help="Check quotas and limits across all saved accounts")
     args = parser.parse_args()
 
@@ -229,6 +232,13 @@ def main():
             print(f"{Colors.GREEN}Switched to {msg}{Colors.RESET}")
         else:
             print(f"{Colors.RED}{msg}{Colors.RESET}")
+        return
+
+    if args.auto_switch:
+        ok, msg = auto_switch_account()
+        print(f"{Colors.GREEN if ok else Colors.RED}{msg}{Colors.RESET}")
+        if not ok:
+            sys.exit(1)
         return
 
     if args.limits:
@@ -291,7 +301,7 @@ def main():
             return
             
         print(f"\n{Colors.GREEN}{_t('resume_msg', id=Colors.BOLD+session['id']+Colors.RESET)}\n")
-        execute_resume_session(session['id'])
+        execute_resume_session(session['id'], auto_switch=not args.no_auto_switch)
         return
 
     if not sessions:
@@ -303,7 +313,7 @@ def main():
         choice = input(f"\n{Colors.MAGENTA}{_t('prompt_new')}{Colors.RESET}").strip().lower()
         if choice == 'n':
             print(f"\n{Colors.GREEN}{_t('new_msg')}{Colors.RESET}\n")
-            execute_new_session()
+            execute_new_session(auto_switch=not args.no_auto_switch)
         sys.exit(0)
 
     page = args.page
@@ -419,7 +429,7 @@ def main():
                     input_buffer = input_buffer[:-1]
                 elif key == 'n' and not input_buffer:
                     print(f"\n{Colors.GREEN}{_t('new_msg')}{Colors.RESET}\n")
-                    execute_new_session()
+                    execute_new_session(auto_switch=not args.no_auto_switch)
                     break
                 elif key == '\x1b[A': # UP
                     if selected_idx > 0:
@@ -457,7 +467,7 @@ def main():
                                 break
                         else:
                             print(f"\n{Colors.GREEN}{_t('resume_msg', id=Colors.BOLD+sessions[idx]['id']+Colors.RESET)}\n")
-                            execute_resume_session(sessions[idx]['id'])
+                            execute_resume_session(sessions[idx]['id'], auto_switch=not args.no_auto_switch)
                             break
                 elif key == '?':
                     print(f"\n{Colors.BOLD}{Colors.CYAN}AgyHub Help Menu{Colors.RESET}\n")

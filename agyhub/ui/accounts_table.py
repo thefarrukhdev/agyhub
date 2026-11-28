@@ -6,7 +6,8 @@ def print_accounts_table(accounts: List[str], current_email: str, selected_idx: 
     print("\033[2J\033[H", end="")
     
     title = "Antigravity Account Switcher"
-    stats_line = f"Total Saved Accounts: {len(accounts)}"
+    auto_note = "Auto-Switch on 429: Ready" if len(accounts) >= 2 else "Auto-Switch: Add 2+ accounts"
+    stats_line = f"Total Saved Accounts: {len(accounts)}  │  {auto_note}"
 
     logo = [
         '     \x1b[38;2;219;177;49m▄\x1b[38;2;242;146;46;48;2;246;145;46m▀\x1b[38;2;240;114;54;48;2;243;115;55m▀\x1b[38;2;240;88;59;49m▄\x1b[m',

@@ -963,6 +963,47 @@ def _restore_account_state(
     clear_ide_cache()
 
 
+COOLDOWN_SECONDS = 300  # 5-minute cooldown after an account hits 429 quota exhaustion
+
+
+def _canonical_group_key(group_name: str) -> str:
+    low = group_name.lower()
+    if "gemini" in low:
+        return "gemini"
+    if "claude" in low or "gpt" in low:
+        return "claude"
+    return re.sub(r"[^a-z0-9]+", "_", low).strip("_") or "other"
+
+
+def _extract_quota_metrics(groups: Dict[str, List[dict]]) -> Tuple[float, Dict[str, float]]:
+    """Compute overall score and per-group effective (min remaining %) quotas."""
+    group_limits: Dict[str, float] = {}
+    for group_name, limits in groups.items():
+        pcts = [float(lim["pct"]) for lim in limits if "pct" in lim]
+        if not pcts:
+            continue
+        key = _canonical_group_key(group_name)
+        eff = min(pcts)
+        group_limits[key] = min(group_limits[key], eff) if key in group_limits else eff
+
+    if not group_limits:
+        return 0.0, {}
+    overall = round(sum(group_limits.values()) / len(group_limits), 1)
+    return overall, group_limits
+
+
+def _format_quota_summary(group_limits: Dict[str, float]) -> str:
+    parts = []
+    if "gemini" in group_limits:
+        parts.append(f"Gemini {group_limits['gemini']:.0f}%")
+    if "claude" in group_limits:
+        parts.append(f"Claude/GPT {group_limits['claude']:.0f}%")
+    for key, val in group_limits.items():
+        if key not in ("gemini", "claude"):
+            parts.append(f"{key} {val:.0f}%")
+    return ", ".join(parts)
+
+
 def print_account_status() -> None:
     tokens = load_saved_tokens()
     if not tokens:
@@ -1027,7 +1068,7 @@ def print_account_status() -> None:
                 tokens[email]["last_limit"] = -1
                 continue
 
-            overall_limit = 0.0
+            overall_limit, group_limits = _extract_quota_metrics(groups)
             for group_name, limits in groups.items():
                 upper_g = group_name.upper()
                 g_name = "Gemini" if "GEMINI" in upper_g else "Claude/GPT" if "CLAUDE" in upper_g else group_name[:10]
@@ -1037,10 +1078,6 @@ def print_account_status() -> None:
                     ref = _compact_refresh(refresh)
                     label = "W" if "Weekly" in ltype else "5H" if "Five" in ltype else "L"
 
-                    if "gemini" in group_name.lower():
-                        if "five" in ltype.lower() or overall_limit == 0.0:
-                            overall_limit = pct
-
                     filled = round(pct / 100 * 10)
                     bar = "█" * filled + "░" * (10 - filled)
                     c_bar = f"{DIM}[{RESET}{_pct_color(pct)}{bar}{RESET}{DIM}]{RESET}"
@@ -1049,6 +1086,9 @@ def print_account_status() -> None:
                 print(f"    {BOLD}{g_name:<10}{RESET} " + f" {DIM}│{RESET} ".join(lim_strs))
 
             tokens[email]["last_limit"] = overall_limit
+            tokens[email]["group_limits"] = group_limits
+            if overall_limit > 0:
+                tokens[email].pop("exhausted_at", None)
 
         # Sort & persist
         sorted_emails = sorted(tokens.keys(), key=lambda e: tokens[e].get("last_limit", -1), reverse=True)
@@ -1062,27 +1102,112 @@ def print_account_status() -> None:
     print(f"\n{BOLD}{CYAN}{'═' * W}{RESET}\n")
 
 
-def auto_switch_account() -> Tuple[bool, str]:
-    """Switch to an alternative account that has available quota or rotate."""
+def _candidate_priority(data: dict, model_group: str, now: float) -> Tuple[int, int, float]:
+    exhausted_at = float(data.get("exhausted_at", 0) or 0)
+    cooled_down = 1 if (now - exhausted_at) >= COOLDOWN_SECONDS else 0
+    raw_gl = data.get("group_limits")
+    group_limits: dict = raw_gl if isinstance(raw_gl, dict) else {}
+    if model_group and model_group in group_limits:
+        score = float(group_limits[model_group])
+    else:
+        score = float(data.get("last_limit", 100.0))
+    usable_hint = 1 if score > 0 else 0
+    return (cooled_down, usable_hint, score)
+
+
+def auto_switch_account(
+    model_group: str = "",
+    verify_quota: bool = True,
+    exhausted_email: Optional[str] = None,
+) -> Tuple[bool, str]:
+    """Switch to another saved account with available quota, avoiding exhausted loops."""
     tokens = load_saved_tokens()
     if not tokens:
         return False, "No saved accounts available."
-    current = get_current_email()
-    best_email = None
-    best_limit = -1.0
-    for em, data in tokens.items():
-        if em == current:
-            continue
-        limit = data.get("last_limit", 100.0)
-        if limit > best_limit:
-            best_limit = limit
-            best_email = em
-    if not best_email:
-        return rotate_account()
-    ok, msg = switch_account(best_email)
-    if ok:
-        return True, f"Auto-switched to {best_email}"
-    return False, msg
+
+    current = exhausted_email or get_current_email()
+    now = time.time()
+
+    if current and current in tokens:
+        tokens[current]["exhausted_at"] = now
+        if model_group:
+            gl = tokens[current].setdefault("group_limits", {})
+            if isinstance(gl, dict):
+                gl[model_group] = 0.0
+                if all(v <= 0 for v in gl.values()):
+                    tokens[current]["last_limit"] = 0.0
+        else:
+            tokens[current]["last_limit"] = 0.0
+        save_tokens(tokens)
+
+    candidates = [em for em in tokens.keys() if em != current]
+    if not candidates:
+        return False, "No other saved accounts available to switch to."
+
+    candidates.sort(key=lambda em: _candidate_priority(tokens[em], model_group, now), reverse=True)
+    non_cooldown = [em for em in candidates if (now - float(tokens[em].get("exhausted_at", 0) or 0)) >= COOLDOWN_SECONDS]
+    ordered = non_cooldown if non_cooldown else candidates
+
+    agy_bin = _find_agy_binary() if verify_quota else None
+    if not agy_bin:
+        for em in ordered:
+            _, usable_hint, _ = _candidate_priority(tokens[em], model_group, now)
+            if usable_hint:
+                ok, msg = switch_account(em)
+                if ok:
+                    return True, f"Auto-switched to {em}"
+                return False, msg
+        return False, "All other saved accounts are exhausted."
+
+    orig_keyring = get_keyring_token()
+    orig_cli = _read_first_json(_cli_read_paths())
+    orig_ide = _read_first_json(_ide_read_paths())
+
+    switched = False
+    try:
+        for cand in ordered:
+            try:
+                set_active_email(cand)
+            except Exception:
+                continue
+
+            try:
+                _rc, stdout, stderr, auth_failed = _run_agy_usage(agy_bin, timeout=15)
+            except (subprocess.TimeoutExpired, OSError):
+                continue
+
+            groups = _parse_usage_output(stdout) if stdout.strip() else {}
+            if not groups:
+                combined = f"{stderr}\n{stdout}".lower()
+                if auth_failed or any(m in combined for m in (*_AUTH_PROMPT_MARKERS, "login", "authorization")):
+                    tokens[cand]["last_limit"] = -1
+                    tokens[cand]["exhausted_at"] = time.time()
+                continue
+
+            overall_limit, group_limits = _extract_quota_metrics(groups)
+            tokens[cand]["last_limit"] = overall_limit
+            tokens[cand]["group_limits"] = group_limits
+
+            target_pct = (
+                group_limits[model_group]
+                if model_group and model_group in group_limits
+                else (max(group_limits.values()) if group_limits else overall_limit)
+            )
+            if target_pct > 0:
+                tokens[cand].pop("exhausted_at", None)
+                save_tokens(tokens)
+                switched = True
+                summary = _format_quota_summary(group_limits)
+                detail = f" ({summary})" if summary else ""
+                return True, f"Auto-switched to {cand}{detail}"
+
+            tokens[cand]["exhausted_at"] = time.time()
+
+        save_tokens(tokens)
+        return False, "All other saved accounts have exhausted limits or expired tokens."
+    finally:
+        if not switched:
+            _restore_account_state(orig_keyring, orig_cli, orig_ide)
 
 
 # ─── CLI Entrypoint for agy-oauth-manager compatibility ───────────────────────
