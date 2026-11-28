@@ -34,7 +34,7 @@ def print_accounts_table(accounts: List[str], current_email: str, selected_idx: 
     print(f"{Colors.DIM} ──────┼────────────────┼──────────────────────────────────────────────────────────────────────────────────────────────{Colors.RESET}")
 
     if not accounts:
-        print(f"       │                │ {Colors.YELLOW}No accounts saved. Press [s] to save current login.{Colors.RESET}")
+        print(f"       │                │ {Colors.YELLOW}No accounts saved. Press [a] or [s] to add/save current login.{Colors.RESET}")
     else:
         for i, email in enumerate(accounts):
             idx = i + 1
@@ -43,7 +43,7 @@ def print_accounts_table(accounts: List[str], current_email: str, selected_idx: 
             
             is_selected = (i == selected_idx)
             
-            pad_len = 94 - len(email)
+            pad_len = max(0, 94 - len(email))
             padded_email = email + (" " * pad_len)
             
             if is_selected:

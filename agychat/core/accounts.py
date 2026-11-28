@@ -1,7 +1,9 @@
 import argparse
 import base64
+from contextlib import closing
 import json
 import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -15,6 +17,14 @@ CLI_CRED_FILE    = os.path.expanduser("~/.gemini/antigravity-cli/antigravity-oau
 VSCODE_DB_PATH   = os.path.expanduser("~/.config/Antigravity IDE/User/globalStorage/state.vscdb")
 KEYRING_SERVICE  = "gemini"
 KEYRING_USERNAME = "antigravity"
+
+_DEFAULT_IDE_CRED_FILE = IDE_CRED_FILE
+_DEFAULT_CLI_CRED_FILE = CLI_CRED_FILE
+_DEFAULT_VSCODE_DB_PATH = VSCODE_DB_PATH
+_EXTRA_CLI_CRED_FILES = [
+    os.path.expanduser("~/.gemini/antigravity-cli/jetski-standalone-oauth-token"),
+    os.path.expanduser("~/.gemini/jetski-standalone-oauth-token"),
+]
 # ──────────────────────────────────────────────────────────────────────────────
 
 
@@ -42,13 +52,13 @@ def extract_email_from_jwt(id_token: str) -> str:
         return ""
 
 
-def get_ide_email(cred: dict) -> str:
+def get_ide_email(cred: Optional[dict]) -> str:
     if not cred or not isinstance(cred, dict):
         return ""
     return cred.get("email") or extract_email_from_jwt(cred.get("credentials", {}).get("id_token", ""))
 
 
-def get_cli_email(cred: dict) -> str:
+def get_cli_email(cred: Optional[dict]) -> str:
     if not cred or not isinstance(cred, dict):
         return ""
     email = cred.get("id_token_email") or cred.get("email")
@@ -111,135 +121,293 @@ def write_json_file(path: str, data: dict) -> None:
     os.replace(tmp, path)
 
 
+def _cli_read_paths() -> List[str]:
+    paths = [CLI_CRED_FILE]
+    if CLI_CRED_FILE == _DEFAULT_CLI_CRED_FILE:
+        paths.extend(_EXTRA_CLI_CRED_FILES)
+    return list(dict.fromkeys(paths))
+
+
+def _ide_read_paths() -> List[str]:
+    paths = [IDE_CRED_FILE]
+    if IDE_CRED_FILE == _DEFAULT_IDE_CRED_FILE:
+        xdg_cache = os.environ.get("XDG_CACHE_HOME")
+        if xdg_cache:
+            paths.append(os.path.join(xdg_cache, "google-vscode-extension", "auth", "credentials.json"))
+        if sys.platform == "darwin":
+            paths.append(os.path.expanduser("~/Library/Caches/google-vscode-extension/auth/credentials.json"))
+        elif sys.platform == "win32":
+            local_app = os.environ.get("LOCALAPPDATA")
+            if local_app:
+                paths.append(os.path.join(local_app, "google-vscode-extension", "auth", "credentials.json"))
+    return list(dict.fromkeys(paths))
+
+
+def _read_first_json(paths: List[str]) -> Optional[dict]:
+    for path in paths:
+        data = read_json_file(path)
+        if data is not None:
+            return data
+    return None
+
+
 def clear_ide_cache() -> None:
-    if os.path.exists(VSCODE_DB_PATH):
-        try:
-            os.remove(VSCODE_DB_PATH)
-        except Exception:
-            pass
+    paths = [VSCODE_DB_PATH]
+    if VSCODE_DB_PATH == _DEFAULT_VSCODE_DB_PATH:
+        if sys.platform == "darwin":
+            paths.append(os.path.expanduser("~/Library/Application Support/Antigravity IDE/User/globalStorage/state.vscdb"))
+        elif sys.platform == "win32":
+            appdata = os.environ.get("APPDATA")
+            if appdata:
+                paths.append(os.path.join(appdata, "Antigravity IDE", "User", "globalStorage", "state.vscdb"))
+    for path in dict.fromkeys(paths):
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+            except Exception:
+                pass
 
 
 # ─── Keyring Helpers ──────────────────────────────────────────────────────────
 
-def get_keyring_token() -> Optional[dict]:
-    # 1. System secret-tool (CLI, zero Python dependencies, works on Arch/Linux)
+def _decode_secret_json(raw: str) -> Optional[dict]:
+    """Parse JSON from a keyring entry, handling macOS `security -w` hex encoding."""
+    text = raw.strip()
+    if not text:
+        return None
     try:
-        res = subprocess.run(
-            ["secret-tool", "lookup", "service", KEYRING_SERVICE, "username", KEYRING_USERNAME],
-            capture_output=True,
-            text=True,
-            timeout=3,
-        )
-        if res.returncode == 0 and res.stdout.strip():
-            return json.loads(res.stdout.strip())
-    except Exception:
-        pass
+        parsed = json.loads(text)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        if len(text) % 2 == 0 and all(c in "0123456789abcdefABCDEF" for c in text):
+            decoded = bytes.fromhex(text).decode("utf-8")
+            parsed = json.loads(decoded)
+            return parsed if isinstance(parsed, dict) else None
+        raise
 
-    # 2. Python secretstorage
+
+def _clear_secretstorage_items() -> None:
+    """Remove matching Antigravity items via SecretService so duplicates cannot linger."""
     try:
         import secretstorage
-        bus = secretstorage.dbus_init()
-        collection = secretstorage.get_default_collection(bus)
-        for item in collection.search_items({"service": KEYRING_SERVICE, "username": KEYRING_USERNAME}):
-            raw = item.get_secret().decode("utf-8")
-            return json.loads(raw)
+        with closing(secretstorage.dbus_init()) as bus:
+            collection = secretstorage.get_default_collection(bus)
+            if collection.is_locked():
+                collection.unlock()
+            for item in list(collection.search_items({"service": KEYRING_SERVICE, "username": KEYRING_USERNAME})):
+                try:
+                    item.delete()
+                except Exception:
+                    pass
     except Exception:
         pass
 
-    # 3. Python keyring
+
+def _read_keyring_token_with_reason() -> Tuple[Optional[dict], str]:
+    """Read token from OS keyring, returning `(token_dict, error_reason)`."""
+    backend_queried = False
+    errors: List[str] = []
+
+    # 1. Linux secret-tool CLI (zero Python dependencies)
+    if shutil.which("secret-tool"):
+        try:
+            res = subprocess.run(
+                ["secret-tool", "lookup", "service", KEYRING_SERVICE, "username", KEYRING_USERNAME],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                parsed = _decode_secret_json(res.stdout)
+                if parsed is not None:
+                    return parsed, ""
+            elif res.returncode == 1 and not res.stderr.strip():
+                backend_queried = True
+            elif res.stderr.strip():
+                errors.append(f"secret-tool: {res.stderr.strip()}")
+        except Exception as e:
+            errors.append(f"secret-tool: {e}")
+
+    # 2. macOS security CLI (native Keychain access)
+    if sys.platform == "darwin" and shutil.which("security"):
+        try:
+            res = subprocess.run(
+                ["security", "find-generic-password", "-s", KEYRING_SERVICE, "-a", KEYRING_USERNAME, "-w"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                parsed = _decode_secret_json(res.stdout)
+                if parsed is not None:
+                    return parsed, ""
+            elif res.returncode == 44:
+                backend_queried = True
+            elif res.stderr.strip():
+                errors.append(f"security: {res.stderr.strip()}")
+        except Exception as e:
+            errors.append(f"security: {e}")
+
+    # 3. Python secretstorage (Linux D-Bus SecretService)
+    try:
+        import secretstorage
+        with closing(secretstorage.dbus_init()) as bus:
+            collection = secretstorage.get_default_collection(bus)
+            if collection.is_locked():
+                collection.unlock()
+            for item in collection.search_items({"service": KEYRING_SERVICE, "username": KEYRING_USERNAME}):
+                if item.is_locked():
+                    item.unlock()
+                raw = item.get_secret().decode("utf-8")
+                parsed = _decode_secret_json(raw)
+                if parsed is not None:
+                    return parsed, ""
+            backend_queried = True
+    except Exception as e:
+        errors.append(f"secretstorage: {e}")
+
+    # 4. Python keyring (cross-platform: Linux, macOS Keychain, Windows WinCred)
     try:
         import keyring
         raw = keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME)
         if raw:
-            return json.loads(raw)
-    except Exception:
-        pass
+            parsed = _decode_secret_json(raw)
+            if parsed is not None:
+                return parsed, ""
+        backend_queried = True
+    except Exception as e:
+        errors.append(f"keyring: {e}")
 
-    return None
+    if backend_queried:
+        return None, ""
+    return None, "; ".join(errors) or "no keyring backend available"
+
+
+def get_keyring_token() -> Optional[dict]:
+    token, _ = _read_keyring_token_with_reason()
+    return token
+
+
+def _write_keyring_token_with_reason(token_data: dict) -> Tuple[bool, str]:
+    """Write token to OS keyring, returning `(success, error_reason)`."""
+    token_str = json.dumps(token_data)
+    errors: List[str] = []
+
+    # 1. Linux secret-tool CLI
+    if shutil.which("secret-tool"):
+        try:
+            res = subprocess.run(
+                [
+                    "secret-tool",
+                    "store",
+                    "--label=Password for 'antigravity' on 'gemini'",
+                    "service",
+                    KEYRING_SERVICE,
+                    "username",
+                    KEYRING_USERNAME,
+                ],
+                input=token_str,
+                text=True,
+                capture_output=True,
+                timeout=5,
+            )
+            if res.returncode == 0:
+                return True, ""
+            if res.stderr.strip():
+                errors.append(f"secret-tool: {res.stderr.strip()}")
+        except Exception as e:
+            errors.append(f"secret-tool: {e}")
+
+    # 2. macOS security CLI
+    if sys.platform == "darwin" and shutil.which("security"):
+        try:
+            res = subprocess.run(
+                [
+                    "security",
+                    "add-generic-password",
+                    "-U",
+                    "-s",
+                    KEYRING_SERVICE,
+                    "-a",
+                    KEYRING_USERNAME,
+                    "-w",
+                    token_str,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if res.returncode == 0:
+                return True, ""
+            if res.stderr.strip():
+                errors.append(f"security: {res.stderr.strip()}")
+        except Exception as e:
+            errors.append(f"security: {e}")
+
+    # 3. Python secretstorage
+    try:
+        import secretstorage
+        with closing(secretstorage.dbus_init()) as bus:
+            collection = secretstorage.get_default_collection(bus)
+            if collection.is_locked():
+                collection.unlock()
+            for item in list(collection.search_items({"service": KEYRING_SERVICE, "username": KEYRING_USERNAME})):
+                try:
+                    item.delete()
+                except Exception:
+                    pass
+            attributes = {"service": KEYRING_SERVICE, "username": KEYRING_USERNAME}
+            collection.create_item(
+                "Password for 'antigravity' on 'gemini'",
+                attributes,
+                token_str.encode("utf-8"),
+                replace=True,
+            )
+            return True, ""
+    except Exception as e:
+        errors.append(f"secretstorage: {e}")
+
+    # 4. Python keyring
+    try:
+        import keyring
+        # Clear bare agy items first because python keyring attaches an extra 'application' attribute
+        _clear_secretstorage_items()
+        keyring.set_password(KEYRING_SERVICE, KEYRING_USERNAME, token_str)
+        return True, ""
+    except Exception as e:
+        errors.append(f"keyring: {e}")
+
+    return False, "; ".join(errors) or "no keyring backend available"
 
 
 def set_keyring_token(token_data: dict) -> bool:
-    token_str = json.dumps(token_data)
-
-    # 1. System secret-tool
-    try:
-        res = subprocess.run(
-            [
-                "secret-tool",
-                "store",
-                "--label=Password for 'antigravity' on 'gemini'",
-                "service",
-                KEYRING_SERVICE,
-                "username",
-                KEYRING_USERNAME,
-            ],
-            input=token_str,
-            text=True,
-            capture_output=True,
-            timeout=3,
-        )
-        if res.returncode == 0:
-            return True
-    except Exception:
-        pass
-
-    # 2. Python secretstorage
-    try:
-        import secretstorage
-        bus = secretstorage.dbus_init()
-        collection = secretstorage.get_default_collection(bus)
-        for item in list(collection.search_items({"service": KEYRING_SERVICE, "username": KEYRING_USERNAME})):
-            try:
-                item.delete()
-            except Exception:
-                pass
-        attributes = {"service": KEYRING_SERVICE, "username": KEYRING_USERNAME}
-        collection.create_item(
-            "Password for 'antigravity' on 'gemini'",
-            attributes,
-            token_str.encode("utf-8"),
-            replace=True,
-        )
-        return True
-    except Exception:
-        pass
-
-    # 3. Python keyring
-    try:
-        import keyring
-        keyring.set_password(KEYRING_SERVICE, KEYRING_USERNAME, token_str)
-        return True
-    except Exception:
-        pass
-
-    return False
+    ok, _ = _write_keyring_token_with_reason(token_data)
+    return ok
 
 
 def delete_keyring_token() -> None:
-    # 1. System secret-tool
-    try:
-        subprocess.run(
-            ["secret-tool", "clear", "service", KEYRING_SERVICE, "username", KEYRING_USERNAME],
-            capture_output=True,
-            timeout=3,
-        )
-    except Exception:
-        pass
+    if shutil.which("secret-tool"):
+        try:
+            subprocess.run(
+                ["secret-tool", "clear", "service", KEYRING_SERVICE, "username", KEYRING_USERNAME],
+                capture_output=True,
+                timeout=5,
+            )
+        except Exception:
+            pass
 
-    # 2. Python secretstorage
-    try:
-        import secretstorage
-        bus = secretstorage.dbus_init()
-        collection = secretstorage.get_default_collection(bus)
-        for item in list(collection.search_items({"service": KEYRING_SERVICE, "username": KEYRING_USERNAME})):
-            try:
-                item.delete()
-            except Exception:
-                pass
-    except Exception:
-        pass
+    if sys.platform == "darwin" and shutil.which("security"):
+        try:
+            subprocess.run(
+                ["security", "delete-generic-password", "-s", KEYRING_SERVICE, "-a", KEYRING_USERNAME],
+                capture_output=True,
+                timeout=5,
+            )
+        except Exception:
+            pass
 
-    # 3. Python keyring
+    _clear_secretstorage_items()
+
     try:
         import keyring
         keyring.delete_password(KEYRING_SERVICE, KEYRING_USERNAME)
@@ -318,6 +486,16 @@ def synthesize_cli_from_ide(ide: dict) -> dict:
 
 # ─── Core Account API ─────────────────────────────────────────────────────────
 
+def _normalize_cli_format(email: str, cli_format: dict) -> dict:
+    """Ensure CLI token payloads carry auth_method and id_token_email for agy 1.4+."""
+    normalized = dict(cli_format)
+    if not normalized.get("auth_method"):
+        normalized["auth_method"] = "consumer"
+    if email:
+        normalized["id_token_email"] = email
+    return normalized
+
+
 def get_current_email() -> str:
     """Detect active email from Keyring, CLI token file, or IDE."""
     keyring_tok = get_keyring_token()
@@ -326,13 +504,13 @@ def get_current_email() -> str:
         if email:
             return email
 
-    cli_cred = read_json_file(CLI_CRED_FILE)
+    cli_cred = _read_first_json(_cli_read_paths())
     if cli_cred:
         email = get_cli_email(cli_cred)
         if email:
             return email
 
-    ide_cred = read_json_file(IDE_CRED_FILE)
+    ide_cred = _read_first_json(_ide_read_paths())
     if ide_cred:
         email = get_ide_email(ide_cred)
         if email:
@@ -361,21 +539,25 @@ def set_active_email(email: str) -> None:
     if not cli_format or not isinstance(cli_format, dict):
         cli_format = synthesize_cli_from_ide(acct.get("ide_format") or acct)
 
-    if isinstance(cli_format, dict):
-        if not cli_format.get("auth_method"):
-            cli_format["auth_method"] = "consumer"
-        cli_format["id_token_email"] = email
+    if isinstance(cli_format, dict) and cli_format:
+        cli_format = _normalize_cli_format(email, cli_format)
 
     ide_format = acct.get("ide_format")
     if not ide_format or not isinstance(ide_format, dict) or "credentials" not in ide_format:
         ide_format = synthesize_ide_from_cli(email, cli_format)
 
-    if isinstance(ide_format, dict):
+    if isinstance(ide_format, dict) and ide_format:
+        ide_format = dict(ide_format)
         ide_format["email"] = email
 
+    existing_keyring, read_err = _read_keyring_token_with_reason()
     if cli_format:
-        set_keyring_token(cli_format)
+        keyring_ok, write_err = _write_keyring_token_with_reason(cli_format)
         write_json_file(CLI_CRED_FILE, cli_format)
+        # Fail loudly if an active keyring backend exists (or already holds a token) and update failed,
+        # otherwise agy CLI would silently continue using the previous keyring account.
+        if not keyring_ok and (existing_keyring is not None or not read_err):
+            raise RuntimeError(f"Failed to update system keyring: {write_err}")
 
     if ide_format:
         write_json_file(IDE_CRED_FILE, ide_format)
@@ -394,9 +576,9 @@ def switch_account(email: str) -> Tuple[bool, str]:
 def save_current_account() -> Tuple[bool, str]:
     """Capture active login from Keyring, CLI, or IDE and store in oauth_tokens.json."""
     tokens = load_saved_tokens()
-    keyring_cred = get_keyring_token()
-    cli_cred = read_json_file(CLI_CRED_FILE)
-    ide_cred = read_json_file(IDE_CRED_FILE)
+    keyring_cred, keyring_err = _read_keyring_token_with_reason()
+    cli_cred = _read_first_json(_cli_read_paths())
+    ide_cred = _read_first_json(_ide_read_paths())
 
     keyring_email = get_cli_email(keyring_cred)
     cli_email = get_cli_email(cli_cred)
@@ -409,12 +591,10 @@ def save_current_account() -> Tuple[bool, str]:
     if source_email and source_cli:
         if source_email not in tokens:
             tokens[source_email] = {}
-        if not source_cli.get("auth_method"):
-            source_cli["auth_method"] = "consumer"
-        source_cli["id_token_email"] = source_email
+        normalized_cli = _normalize_cli_format(source_email, source_cli)
         tokens[source_email]["email"] = source_email
-        tokens[source_email]["cli_format"] = source_cli
-        ide_syn = synthesize_ide_from_cli(source_email, source_cli)
+        tokens[source_email]["cli_format"] = normalized_cli
+        ide_syn = synthesize_ide_from_cli(source_email, normalized_cli)
         tokens[source_email]["ide_format"] = ide_syn
         tokens[source_email]["credentials"] = ide_syn.get("credentials", {})
         saved_any = True
@@ -427,31 +607,68 @@ def save_current_account() -> Tuple[bool, str]:
         tokens[ide_email]["ide_format"] = ide_cred
         if not tokens[ide_email].get("cli_format"):
             tokens[ide_email]["cli_format"] = synthesize_cli_from_ide(ide_cred)
-        if isinstance(tokens[ide_email].get("cli_format"), dict):
-            tokens[ide_email]["cli_format"]["id_token_email"] = ide_email
+        if isinstance(tokens[ide_email].get("cli_format"), dict) and tokens[ide_email]["cli_format"]:
+            tokens[ide_email]["cli_format"] = _normalize_cli_format(ide_email, tokens[ide_email]["cli_format"])
         saved_any = True
 
     if saved_any:
         save_tokens(tokens)
         emails = list(set(filter(None, [keyring_email, cli_email, ide_email])))
-        return True, f"Saved account(s): {', '.join(emails)}"
+        return True, f"Saved account(s): {', '.join(sorted(emails))}"
+    if keyring_err:
+        return (
+            False,
+            f"Could not detect active account (Keyring check failed: {keyring_err}). "
+            "Unlock your OS keyring or paste token JSON manually via [2].",
+        )
     return False, "No active accounts found in Keyring, CLI, or IDE. Please log in first."
 
 
 def add_account_from_raw_token(token_str: str) -> Tuple[bool, str]:
-    """Allows adding an account by pasting raw JSON credentials or token."""
+    """Allow adding an account by pasting raw CLI, IDE, or oauth_tokens entry JSON."""
     try:
         data = json.loads(token_str.strip())
-        email = get_cli_email(data) or get_ide_email(data) or data.get("email", "")
+        if not isinstance(data, dict):
+            return False, "Token payload must be a JSON object."
+
+        # Unwrap stored oauth_tokens.json entry format if pasted directly
+        raw_cli = data.get("cli_format") if isinstance(data.get("cli_format"), dict) else None
+        raw_ide = data.get("ide_format") if isinstance(data.get("ide_format"), dict) else None
+
+        email = (
+            get_cli_email(data)
+            or get_ide_email(data)
+            or (get_cli_email(raw_cli) if raw_cli else "")
+            or (get_ide_email(raw_ide) if raw_ide else "")
+            or data.get("email", "")
+        )
         if not email:
-            return False, "Could not extract email from token JSON."
+            return False, "Could not extract email from token JSON (missing email / id_token_email / id_token)."
+
+        if raw_cli or raw_ide:
+            ide_format = raw_ide if raw_ide else synthesize_ide_from_cli(email, raw_cli or {})
+            cli_format = _normalize_cli_format(email, raw_cli if raw_cli else synthesize_cli_from_ide(ide_format))
+        elif "token" in data:
+            cli_format = _normalize_cli_format(email, data)
+            ide_format = synthesize_ide_from_cli(email, cli_format)
+        elif "credentials" in data:
+            ide_format = dict(data)
+            ide_format["email"] = email
+            cli_format = _normalize_cli_format(email, synthesize_cli_from_ide(ide_format))
+        else:
+            return False, "Unrecognized token JSON structure (expected 'token' or 'credentials' object)."
+
         tokens = load_saved_tokens()
-        tokens[email] = {
+        existing_limit = tokens.get(email, {}).get("last_limit") if isinstance(tokens.get(email), dict) else None
+        entry = {
             "email": email,
-            "credentials": data.get("credentials", {}),
-            "ide_format": data if "credentials" in data else synthesize_ide_from_cli(email, data),
-            "cli_format": data if "token" in data else synthesize_cli_from_ide(data),
+            "credentials": ide_format.get("credentials", {}) if isinstance(ide_format, dict) else {},
+            "ide_format": ide_format,
+            "cli_format": cli_format,
         }
+        if existing_limit is not None:
+            entry["last_limit"] = existing_limit
+        tokens[email] = entry
         save_tokens(tokens)
         return True, f"Account {email} added successfully."
     except Exception as e:
@@ -539,7 +756,7 @@ def _format_refresh(iso_ts: str) -> str:
         return ""
 
 def _parse_usage_tsv(output: str) -> dict:
-    groups = {}
+    groups: Dict[str, List[dict]] = {}
     for line in output.strip().split("\n"):
         parts = line.split("\t")
         if len(parts) < 3: continue
@@ -559,8 +776,8 @@ def print_account_status() -> None:
         return
 
     orig_keyring = get_keyring_token()
-    orig_cli = read_json_file(CLI_CRED_FILE)
-    orig_ide = read_json_file(IDE_CRED_FILE)
+    orig_cli = _read_first_json(_cli_read_paths())
+    orig_ide = _read_first_json(_ide_read_paths())
     orig_email = get_current_email()
 
     W = 60
@@ -599,6 +816,10 @@ def print_account_status() -> None:
             print(" " * 40, end="\r")
             print(f"  {RED}❌  Timeout (Waiting for auth){RESET}")
             subprocess.run(["pkill", "-f", "agy -p /usage"], capture_output=True)
+            continue
+        except OSError as e:
+            print(" " * 40, end="\r")
+            print(f"  {RED}❌  Failed to invoke 'agy': {e}{RESET}")
             continue
 
         print(" " * 40, end="\r")

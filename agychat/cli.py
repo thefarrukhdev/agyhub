@@ -1,3 +1,4 @@
+import json
 import sys
 import argparse
 from typing import List, Dict
@@ -108,7 +109,7 @@ def check_update_in_background():
     global UPDATE_AVAILABLE
     try:
         from agychat import VERSION
-        url = "https://raw.githubusercontent.com/thefarrukhdev/AgyChat/master/agychat/__init__.py"
+        url = "https://raw.githubusercontent.com/thefarrukhdev/agychat/master/agychat/__init__.py"
         req = urllib.request.urlopen(url, timeout=3)
         content = req.read().decode('utf-8')
         for line in content.splitlines():
@@ -125,7 +126,7 @@ def perform_update():
     import time
     from agychat.ui.colors import Colors
 
-    repo_url = "git+https://github.com/thefarrukhdev/AgyChat.git"
+    repo_url = "git+https://github.com/thefarrukhdev/agychat.git"
     print(f"\n{Colors.CYAN}Downloading and updating AgyChat...{Colors.RESET}")
 
     # Determine the best package manager based on installation environment
@@ -153,6 +154,31 @@ def perform_update():
         print(f"  {Colors.BOLD}uv tool install {repo_url} --force{Colors.RESET}")
     print(f"  {Colors.BOLD}pip install -U {repo_url}{Colors.RESET}")
     time.sleep(3)
+
+
+def _read_multiline_json_input() -> str:
+    """Read single-line or pretty-printed multi-line JSON pasted into stdin."""
+    lines: List[str] = []
+    while True:
+        try:
+            line = input()
+        except EOFError:
+            break
+        if not lines and not line.strip():
+            return ""
+        lines.append(line)
+        candidate = "\n".join(lines).strip()
+        if not candidate:
+            return ""
+        try:
+            json.loads(candidate)
+            return candidate
+        except json.JSONDecodeError:
+            if len(lines) == 1 and not candidate.startswith("{"):
+                return candidate
+            if line == "" and len(lines) > 1:
+                return candidate
+    return "\n".join(lines).strip()
 
 
 def main():
@@ -465,9 +491,6 @@ def main():
                 elif key == 'r':
                     view_mode = "RULES"
                     continue
-                elif key == 'c' and not input_buffer:
-                    # check limits if pressed, or if not, can be handled
-                    pass
                 elif key == '\x1b[A': # UP
                     if accounts_selected_idx > 0:
                         accounts_selected_idx -= 1
@@ -518,8 +541,8 @@ def main():
                             print(f"{Colors.DIM}💡 Tip: Sign in using Antigravity IDE or run 'agy' in a terminal first, then press [a] again.{Colors.RESET}")
                         time.sleep(2)
                     elif opt == '2':
-                        print(f"\n{Colors.CYAN}Paste token JSON and press Enter:{Colors.RESET}")
-                        token_input = input().strip()
+                        print(f"\n{Colors.CYAN}Paste token JSON (single or multi-line) and press Enter:{Colors.RESET}")
+                        token_input = _read_multiline_json_input()
                         if token_input:
                             ok, msg = add_account_from_raw_token(token_input)
                             print(f"{Colors.GREEN if ok else Colors.RED}{msg}{Colors.RESET}")

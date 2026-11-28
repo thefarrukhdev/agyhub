@@ -3,13 +3,13 @@
 # 🚀 AgyChat 
 ### The Ultimate Antigravity Session & Account Manager
 
-A beautiful, zero-dependency Terminal User Interface (TUI) to view, manage, and seamlessly resume [Google Antigravity (AGY)](https://github.com/google/antigravity) CLI sessions, complete with native Multi-Account OAuth switching and live limits checking!
+A fast, lightweight Terminal User Interface (TUI) to view, manage, and seamlessly resume [Google Antigravity (AGY)](https://github.com/google/antigravity) CLI sessions, complete with native Multi-Account OAuth switching and live limits checking!
 
 <img src="assets/screenshot.png" alt="AgyChat Screenshot" width="800"/>
 
 [![UI Preview](https://img.shields.io/badge/UI-Beautiful_Box_Drawing-cyan)](#)
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](#)
-[![Dependencies](https://img.shields.io/badge/Dependencies-Zero-brightgreen)](#)
+[![Cross-Platform Keyring](https://img.shields.io/badge/Keyring-Linux%20%7C%20macOS%20%7C%20Windows-brightgreen)](#)
 [![License](https://img.shields.io/badge/License-MIT-purple)](#)
 
 [Features](#-features) • [Installation](#-installation) • [Usage](#-usage) • [Architecture](#-architecture)
@@ -24,7 +24,7 @@ A beautiful, zero-dependency Terminal User Interface (TUI) to view, manage, and 
 - **🧠 Built-in Senior AI Rules Manager**: Seamlessly manages and activates elite Antigravity/Gemini AI rules (`senior-developer`, `cli-permissions`, `security-and-secrets`). Press `r` in the TUI to toggle or use `--rules` / `--install-rules` to elevate your AI agent to an autonomous, senior-level software engineer!
 - **🌍 Multilingual (i18n)**: Fully supports English (`en`), Russian (`ru`), and Uzbek (`uz`). Auto-detects your system language or can be set manually via `--lang`.
 - **🎨 Stunning Interactive UI**: Beautiful box-drawn terminal tables with modern ANSI colors, complete with **Live Keyboard Navigation**! Use arrow keys `↑/↓` to select, `Enter` to resume, `s` for live filtering, `t` to tag, and `p` to pin right from the UI.
-- **⚡ Zero Dependencies**: Built entirely using Python's Standard Library. No external packages needed. Extremely portable.
+- **⚡ Lightweight & Cross-Platform**: Minimal footprint (`keyring` for Linux/macOS/Windows OS keyring support plus native `secret-tool`/`security` fallbacks). Extremely portable.
 - **🚀 Lightning Fast**: Optimized lazy-parsing of massive `.jsonl` transcript logs. It reads only what's necessary, making it blazing fast even with hundreds of sessions.
 - **🏷️ Tagging & 📌 Pinning**: Give custom names to your important sessions (`--tag` or `t`) and pin them to the top of the list (`--pin` or `p`).
 - **🔍 Live Search**: Type `s` in the UI to instantly filter past sessions in real-time as you type, or use `--search` from the CLI.
@@ -35,10 +35,10 @@ A beautiful, zero-dependency Terminal User Interface (TUI) to view, manage, and 
 Install AgyChat directly from GitHub using `uv` (recommended) or `pipx`:
 
 ```bash
-uv tool install git+https://github.com/thefarrukhdev/AgyChat.git
+uv tool install git+https://github.com/thefarrukhdev/agychat.git
 ```
 
-Installing the package automatically provides everything you need with **zero external dependencies**:
+Installing the package automatically sets up everything needed across Linux, macOS, and Windows:
 - `agychat` — Interactive TUI for Sessions, Multi-Account Switching, Limits & AI Rules
 - `agy-oauth-manager` — Standalone headless OAuth account switcher & quotas checker
 
