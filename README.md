@@ -35,7 +35,7 @@ A fast, lightweight Terminal User Interface (TUI) to view, manage, and seamlessl
 Install AgyHub directly from GitHub using `uv` (recommended) or `pipx`:
 
 ```bash
-uv tool install git+https://github.com/thefarrukhdev/agyhub.git
+uv tool install --force --reinstall git+https://github.com/thefarrukhdev/agyhub.git
 ```
 
 Installing the package automatically sets up everything needed across Linux, macOS, and Windows:

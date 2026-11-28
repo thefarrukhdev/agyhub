@@ -134,11 +134,11 @@ def perform_update():
     if "pipx" in sys.prefix and shutil.which("pipx"):
         cmd = ["pipx", "install", repo_url, "--force"]
     elif shutil.which("uv"):
-        cmd = ["uv", "tool", "install", repo_url, "--force"]
+        cmd = ["uv", "tool", "install", "--force", "--reinstall", repo_url]
     elif shutil.which("pipx"):
         cmd = ["pipx", "install", repo_url, "--force"]
     else:
-        cmd = [sys.executable, "-m", "pip", "install", "-U", repo_url]
+        cmd = [sys.executable, "-m", "pip", "install", "-U", "--force-reinstall", "--no-cache-dir", repo_url]
 
     try:
         res = subprocess.run(cmd)
@@ -152,8 +152,8 @@ def perform_update():
     if shutil.which("pipx"):
         print(f"  {Colors.BOLD}pipx install {repo_url} --force{Colors.RESET}")
     if shutil.which("uv"):
-        print(f"  {Colors.BOLD}uv tool install {repo_url} --force{Colors.RESET}")
-    print(f"  {Colors.BOLD}pip install -U {repo_url}{Colors.RESET}")
+        print(f"  {Colors.BOLD}uv tool install --force --reinstall {repo_url}{Colors.RESET}")
+    print(f"  {Colors.BOLD}pip install -U --force-reinstall {repo_url}{Colors.RESET}")
     time.sleep(3)
 
 
