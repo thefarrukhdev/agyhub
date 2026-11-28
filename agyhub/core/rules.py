@@ -7,7 +7,7 @@ from typing import List, Dict, Tuple
 RULES_CONFIG_DIR = os.path.expanduser("~/.gemini/config/rules")
 BUNDLED_RULES_DIR = os.path.join(os.path.dirname(__file__), "..", "rules")
 
-GITHUB_RULES_REPO_RAW = "https://raw.githubusercontent.com/thefarrukhdev/agychat/master/agychat/rules"
+GITHUB_RULES_REPO_RAW = "https://raw.githubusercontent.com/thefarrukhdev/agyhub/master/agyhub/rules"
 KNOWN_RULES = [
     "senior-developer.md",
     "cli-permissions.md",
@@ -53,7 +53,7 @@ def _parse_rule_metadata(filepath: str) -> Dict[str, str]:
 
 def get_available_rules() -> List[Dict]:
     """
-    Get all available rules (bundled in agychat and/or present in ~/.gemini/config/rules).
+    Get all available rules (bundled in agyhub and/or present in ~/.gemini/config/rules).
     """
     rules_dict = {}
 
@@ -191,7 +191,7 @@ def download_rule_from_github(filename: str) -> Tuple[bool, str]:
     url = f"{GITHUB_RULES_REPO_RAW}/{filename}"
     target = os.path.join(BUNDLED_RULES_DIR, filename)
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "AgyChat-Rules-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "AgyHub-Rules-Manager"})
         with urllib.request.urlopen(req, timeout=5) as response:
             content = response.read()
             with open(target, "wb") as f:

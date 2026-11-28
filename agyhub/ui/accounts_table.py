@@ -1,5 +1,5 @@
 from typing import List
-from agychat.ui.colors import Colors
+from agyhub.ui.colors import Colors
 
 def print_accounts_table(accounts: List[str], current_email: str, selected_idx: int):
     """Render a beautiful terminal UI table for accounts."""

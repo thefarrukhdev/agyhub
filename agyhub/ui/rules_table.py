@@ -1,6 +1,6 @@
 from typing import List, Dict
-from agychat.ui.colors import Colors
-from agychat.i18n.manager import _t
+from agyhub.ui.colors import Colors
+from agyhub.i18n.manager import _t
 
 def print_rules_table(rules: List[Dict], selected_idx: int):
     """Render a beautiful terminal UI table for Antigravity AI rules."""

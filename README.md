@@ -1,11 +1,11 @@
 <div align="center">
 
-# 🚀 AgyChat 
+# 🚀 AgyHub 
 ### The Ultimate Antigravity Session & Account Manager
 
 A fast, lightweight Terminal User Interface (TUI) to view, manage, and seamlessly resume [Google Antigravity (AGY)](https://github.com/google/antigravity) CLI sessions, complete with native Multi-Account OAuth switching and live limits checking!
 
-<img src="assets/screenshot.png" alt="AgyChat Screenshot" width="800"/>
+<img src="assets/screenshot.png" alt="AgyHub Screenshot" width="800"/>
 
 [![UI Preview](https://img.shields.io/badge/UI-Beautiful_Box_Drawing-cyan)](#)
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](#)
@@ -28,18 +28,18 @@ A fast, lightweight Terminal User Interface (TUI) to view, manage, and seamlessl
 - **🚀 Lightning Fast**: Optimized lazy-parsing of massive `.jsonl` transcript logs. It reads only what's necessary, making it blazing fast even with hundreds of sessions.
 - **🏷️ Tagging & 📌 Pinning**: Give custom names to your important sessions (`--tag` or `t`) and pin them to the top of the list (`--pin` or `p`).
 - **🔍 Live Search**: Type `s` in the UI to instantly filter past sessions in real-time as you type, or use `--search` from the CLI.
-- **🔄 Auto-Updater**: AgyChat will automatically check for new releases in the background and let you update seamlessly with a single keypress (`u`)!
+- **🔄 Auto-Updater**: AgyHub will automatically check for new releases in the background and let you update seamlessly with a single keypress (`u`)!
 
 ## 📦 Installation
 
-Install AgyChat directly from GitHub using `uv` (recommended) or `pipx`:
+Install AgyHub directly from GitHub using `uv` (recommended) or `pipx`:
 
 ```bash
-uv tool install git+https://github.com/thefarrukhdev/agychat.git
+uv tool install git+https://github.com/thefarrukhdev/agyhub.git
 ```
 
 Installing the package automatically sets up everything needed across Linux, macOS, and Windows:
-- `agychat` — Interactive TUI for Sessions, Multi-Account Switching, Limits & AI Rules
+- `agyhub` — Interactive TUI for Sessions, Multi-Account Switching, Limits & AI Rules
 - `agy-oauth-manager` — Standalone headless OAuth account switcher & quotas checker
 
 ## 🛠️ Usage
@@ -47,7 +47,7 @@ Installing the package automatically sets up everything needed across Linux, mac
 ### Interactive TUI Mode
 Simply run:
 ```bash
-agychat
+agyhub
 ```
 **Interactive Keybindings:**
 - `[↑/↓]`: Navigate sessions / accounts / rules
@@ -64,31 +64,31 @@ agychat
 
 ### CLI Commands
 ```bash
-agychat 5                      # Resume session #5 immediately
-agychat --accounts             # View all saved Antigravity accounts
-agychat --add-account          # Auto-detect and save current login
-agychat --limits               # Live rate limits across all accounts
-agychat --switch-account user@gmail.com # Switch active account
-agychat --rotate-account       # Quickly rotate to the next account
-agychat --rules                # View status of Gemini AI rules
-agychat --install-rules        # Activate all senior AI rules into ~/.gemini/config/rules/
-agychat --lang uz              # Switch the UI to Uzbek permanently
-agychat -t "Backend" 3         # Assign the name "Backend" to session #3
-agychat --pin 3                # Pin session #3 to the top
-agychat -s "react"             # Search for "react" in your history
-agychat --clear-all            # Safely clear all history
+agyhub 5                      # Resume session #5 immediately
+agyhub --accounts             # View all saved Antigravity accounts
+agyhub --add-account          # Auto-detect and save current login
+agyhub --limits               # Live rate limits across all accounts
+agyhub --switch-account user@gmail.com # Switch active account
+agyhub --rotate-account       # Quickly rotate to the next account
+agyhub --rules                # View status of Gemini AI rules
+agyhub --install-rules        # Activate all senior AI rules into ~/.gemini/config/rules/
+agyhub --lang uz              # Switch the UI to Uzbek permanently
+agyhub -t "Backend" 3         # Assign the name "Backend" to session #3
+agyhub --pin 3                # Pin session #3 to the top
+agyhub -s "react"             # Search for "react" in your history
+agyhub --clear-all            # Safely clear all history
 ```
 
 ## ⚙️ Architecture
 
-AgyChat follows strict **SOLID** and **DRY** principles, modularized into a professional package structure:
+AgyHub follows strict **SOLID** and **DRY** principles, modularized into a professional package structure:
 - `core/` — Handles lazy file I/O, state management, accounts/limits tracking, and configuration.
 - `ui/` — Terminal rendering, dynamic grid alignment, accounts table, and ANSI coloring.
 - `i18n/` — Zero-dependency robust translation system with automatic OS language fallback.
 - `cli.py` — The core event loop, live search, and CLI argument parsing.
 
 ## 🤝 Contributing
-Contributions, issues, and feature requests are welcome! Feel free to check the [issues page](https://github.com/thefarrukhdev/AgyChat/issues).
+Contributions, issues, and feature requests are welcome! Feel free to check the [issues page](https://github.com/thefarrukhdev/agyhub/issues).
 
 ## 📜 License
 

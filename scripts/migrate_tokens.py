@@ -2,8 +2,8 @@ import json
 import os
 import sys
 
-# Add agychat/scripts to path to import from agy-oauth-manager if needed, or just copy the logic
-sys.path.append(os.path.expanduser("~/agychat/scripts"))
+# Add agyhub/scripts to path to import from agy-oauth-manager if needed, or just copy the logic
+sys.path.append(os.path.expanduser("~/agyhub/scripts"))
 
 def synthesize_cli_from_ide(ide_cred: dict) -> dict:
     t = ide_cred.get("token", {})

@@ -1,7 +1,7 @@
 import re
 from typing import List, Dict
-from agychat.ui.colors import Colors
-from agychat.i18n.manager import _t
+from agyhub.ui.colors import Colors
+from agyhub.i18n.manager import _t
 
 def print_beautiful_table(sessions: List[Dict], total_count: int, start_idx: int, page: int, total_pages: int, search_query: str = "", selected_idx: int = -1):
     """Render a beautiful, dependency-free terminal UI table."""

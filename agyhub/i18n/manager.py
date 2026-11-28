@@ -1,8 +1,8 @@
 import os
 import json
 from typing import Optional
-from agychat.core.config import CONFIG_FILE
-from agychat.i18n.translations import TRANSLATIONS
+from agyhub.core.config import CONFIG_FILE
+from agyhub.i18n.translations import TRANSLATIONS
 
 CURRENT_LANG = 'en'
 

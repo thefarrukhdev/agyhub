@@ -1,6 +1,6 @@
 TRANSLATIONS = {
     'en': {
-        'title': 'AgyChat (Antigravity Session Manager)',
+        'title': 'AgyHub (Antigravity Session Manager)',
         'search_suffix': ' [Search: "{query}"]',
         'total_chats_page': 'Total Chats: {count} | Page {page}/{total}',
         'total_chats': 'Total Chats: {count}',
@@ -47,7 +47,7 @@ TRANSLATIONS = {
         'invalid_sel': 'Invalid selection.',
         'invalid_cmd': 'Invalid command.',
         'cancelled': 'Cancelled.',
-        'arg_desc': 'AgyChat - Beautiful Antigravity (AGY) session manager',
+        'arg_desc': 'AgyHub - Beautiful Antigravity (AGY) session manager',
         'arg_select': 'Session index (1-based) or Session ID to resume',
         'arg_num': 'Number of sessions to show per page',
         'arg_page': 'Page number to display',
@@ -74,10 +74,10 @@ TRANSLATIONS = {
         'arg_rules': 'Manage and view status of Gemini AI rules',
         'arg_install_rules': 'Install and activate all Gemini AI rules into ~/.gemini/config/rules/',
         'arg_uninstall_rules': 'Deactivate all Gemini AI rules',
-        'arg_sync_rules': 'Sync latest rules from GitHub (thefarrukhdev/agychat)'
+        'arg_sync_rules': 'Sync latest rules from GitHub (thefarrukhdev/agyhub)'
     },
     'ru': {
-        'title': 'AgyChat (Менеджер сессий Antigravity)',
+        'title': 'AgyHub (Менеджер сессий Antigravity)',
         'search_suffix': ' [Поиск: "{query}"]',
         'total_chats_page': 'Всего чатов: {count} | Стр. {page}/{total}',
         'total_chats': 'Всего чатов: {count}',
@@ -124,7 +124,7 @@ TRANSLATIONS = {
         'invalid_sel': 'Неверный выбор.',
         'invalid_cmd': 'Неверная команда.',
         'cancelled': 'Отменено.',
-        'arg_desc': 'AgyChat - Красивый менеджер сессий Antigravity (AGY)',
+        'arg_desc': 'AgyHub - Красивый менеджер сессий Antigravity (AGY)',
         'arg_select': 'Индекс сессии (от 1) или ID для возобновления',
         'arg_num': 'Количество сессий на страницу',
         'arg_page': 'Номер страницы для отображения',
@@ -151,10 +151,10 @@ TRANSLATIONS = {
         'arg_rules': 'Управление и просмотр статуса правил Gemini AI',
         'arg_install_rules': 'Установить и активировать все правила Gemini AI в ~/.gemini/config/rules/',
         'arg_uninstall_rules': 'Отключить все правила Gemini AI',
-        'arg_sync_rules': 'Синхронизировать правила с GitHub (thefarrukhdev/agychat)'
+        'arg_sync_rules': 'Синхронизировать правила с GitHub (thefarrukhdev/agyhub)'
     },
     'uz': {
-        'title': 'AgyChat (Antigravity Sessiya Menejeri)',
+        'title': 'AgyHub (Antigravity Sessiya Menejeri)',
         'search_suffix': ' [Qidiruv: "{query}"]',
         'total_chats_page': 'Jami chatlar: {count} | Sahifa {page}/{total}',
         'total_chats': 'Jami chatlar: {count}',
@@ -201,7 +201,7 @@ TRANSLATIONS = {
         'invalid_sel': 'Noto\'g\'ri tanlov.',
         'invalid_cmd': 'Noto\'g\'ri buyruq.',
         'cancelled': 'Bekor qilindi.',
-        'arg_desc': 'AgyChat - Chiroyli Antigravity (AGY) sessiya menejeri',
+        'arg_desc': 'AgyHub - Chiroyli Antigravity (AGY) sessiya menejeri',
         'arg_select': 'Sessiya indeksi (1 dan boshlanadi) yoki davom ettirish uchun Sessiya ID',
         'arg_num': 'Har bir sahifada ko\'rsatiladigan sessiyalar soni',
         'arg_page': 'Ko\'rsatiladigan sahifa raqami',
@@ -228,6 +228,6 @@ TRANSLATIONS = {
         'arg_rules': "Gemini AI qoidalari holatini ko'rish va boshqarish",
         'arg_install_rules': "Barcha Gemini AI qoidalarini ~/.gemini/config/rules/ ga o'rnatish va faollashtirish",
         'arg_uninstall_rules': "Barcha Gemini AI qoidalarini o'chirib qo'yish",
-        'arg_sync_rules': "Qoidalarni GitHub (thefarrukhdev/agychat) dan yangilash"
+        'arg_sync_rules': "Qoidalarni GitHub (thefarrukhdev/agyhub) dan yangilash"
     }
 }

@@ -9,9 +9,9 @@ import types
 import unittest
 from unittest import mock
 
-from agychat import cli
-from agychat.core import accounts
-from agychat.ui.accounts_table import print_accounts_table
+from agyhub import cli
+from agyhub.core import accounts
+from agyhub.ui.accounts_table import print_accounts_table
 
 
 class _FakeEnvMixin:
@@ -208,18 +208,18 @@ class CliAndUiRegressionTests(unittest.TestCase):
     def test_cli_accounts_limits_branch_not_shadowed(self):
         # Verify 'c' key in ACCOUNTS mode actually calls print_account_status()
         keys = iter(["a", "c", " ", "q", "q"])
-        with mock.patch.object(sys, "argv", ["agychat"]), \
+        with mock.patch.object(sys, "argv", ["agyhub"]), \
              mock.patch("sys.stdout", new_callable=io.StringIO), \
-             mock.patch("agychat.cli.load_language"), \
-             mock.patch("agychat.cli.get_sessions", return_value=[{
+             mock.patch("agyhub.cli.load_language"), \
+             mock.patch("agyhub.cli.get_sessions", return_value=[{
                  "id": "12345678", "mtime": 0, "relative": "now", "prompt": "hi", "path": None, "pinned": False, "tag": None
              }]), \
-             mock.patch("agychat.cli.print_beautiful_table"), \
-             mock.patch("agychat.cli.print_accounts_table"), \
-             mock.patch("agychat.cli.get_saved_accounts", return_value=[]), \
-             mock.patch("agychat.cli.get_current_account", return_value=None), \
-             mock.patch("agychat.cli.read_key", side_effect=lambda: next(keys)), \
-             mock.patch("agychat.cli.print_account_status") as mock_status, \
+             mock.patch("agyhub.cli.print_beautiful_table"), \
+             mock.patch("agyhub.cli.print_accounts_table"), \
+             mock.patch("agyhub.cli.get_saved_accounts", return_value=[]), \
+             mock.patch("agyhub.cli.get_current_account", return_value=None), \
+             mock.patch("agyhub.cli.read_key", side_effect=lambda: next(keys)), \
+             mock.patch("agyhub.cli.print_account_status") as mock_status, \
              mock.patch("threading.Thread"):
             cli.main()
         mock_status.assert_called_once()

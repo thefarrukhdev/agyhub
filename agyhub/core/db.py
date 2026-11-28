@@ -1,8 +1,8 @@
 """
-SQLite caching backend for AgyChat sessions.
+SQLite caching backend for AgyHub sessions.
 
 Uses Python's built-in sqlite3 only — zero external dependencies.
-DB location: ~/.gemini/agychat_cache.db
+DB location: ~/.gemini/agyhub_cache.db
 """
 
 import sqlite3
@@ -10,9 +10,9 @@ import os
 from pathlib import Path
 from typing import List, Dict
 
-from agychat.core.config import BRAIN_DIR
+from agyhub.core.config import BRAIN_DIR
 
-DB_PATH = Path.home() / '.gemini' / 'agychat_cache.db'
+DB_PATH = Path.home() / '.gemini' / 'agyhub_cache.db'
 
 # ---------------------------------------------------------------------------
 # Schema
@@ -115,7 +115,7 @@ def sync_cache() -> None:
     2. Upsert new/modified entries (re-parse prompt only when mtime changed).
     3. Prune ghost entries (sessions deleted from disk).
     """
-    from agychat.core.session import extract_user_prompt  # local import to avoid circular
+    from agyhub.core.session import extract_user_prompt  # local import to avoid circular
 
     init_db()
     disk = _disk_sessions()

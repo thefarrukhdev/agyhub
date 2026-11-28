@@ -6,8 +6,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Dict, Optional
 
-from agychat.core.config import BRAIN_DIR
-from agychat.i18n.manager import _t
+from agyhub.core.config import BRAIN_DIR
+from agyhub.i18n.manager import _t
 
 def get_relative_time(mtime: float) -> str:
     """Convert a timestamp into a human-readable relative time format."""
@@ -58,7 +58,7 @@ def extract_user_prompt(log_file: Path) -> str:
 
 def get_sessions(search_query: str = "") -> List[Dict]:
     """Fetch sessions from the SQLite cache (fast startup sync + DB query)."""
-    from agychat.core.db import sync_cache, query_sessions  # late import avoids circular
+    from agyhub.core.db import sync_cache, query_sessions  # late import avoids circular
 
     # Run the lightweight filesystem sync on every call so that mutations
     # (delete, tag, pin) made outside this process are always reflected.
@@ -127,7 +127,7 @@ def _run_agy_with_retry(cmd: List[str]):
     import subprocess
     import shutil
     import sys
-    from agychat.ui.colors import Colors
+    from agyhub.ui.colors import Colors
 
     bin_path = shutil.which("agy-oauth-manager")
     

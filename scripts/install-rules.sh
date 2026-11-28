@@ -1,7 +1,7 @@
 #!/bin/bash
-# Standalone installer for Antigravity AI rules from AgyChat
+# Standalone installer for Antigravity AI rules from AgyHub
 
-RULES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../agychat/rules" && pwd)"
+RULES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../agyhub/rules" && pwd)"
 TARGET_DIR="$HOME/.gemini/config/rules"
 
 mkdir -p "$TARGET_DIR"

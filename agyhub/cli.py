@@ -3,10 +3,10 @@ import sys
 import argparse
 from typing import List, Dict
 
-from agychat.i18n.manager import load_language, _t
-from agychat.ui.colors import Colors
-from agychat.ui.table import print_beautiful_table
-from agychat.core.session import (
+from agyhub.i18n.manager import load_language, _t
+from agyhub.ui.colors import Colors
+from agyhub.ui.table import print_beautiful_table
+from agyhub.core.session import (
     get_sessions,
     resolve_session_selection,
     safe_delete_session,
@@ -15,10 +15,10 @@ from agychat.core.session import (
     toggle_pin_file,
     write_tag_file
 )
-from agychat.core.db import invalidate_session, update_session_meta
-from agychat.core.input import read_key
-from agychat.ui.accounts_table import print_accounts_table
-from agychat.core.accounts import (
+from agyhub.core.db import invalidate_session, update_session_meta
+from agyhub.core.input import read_key
+from agyhub.ui.accounts_table import print_accounts_table
+from agyhub.core.accounts import (
     get_saved_accounts,
     get_current_account,
     switch_account,
@@ -28,8 +28,8 @@ from agychat.core.accounts import (
     print_account_status,
     add_account_from_raw_token,
 )
-from agychat.ui.rules_table import print_rules_table
-from agychat.core.rules import (
+from agyhub.ui.rules_table import print_rules_table
+from agyhub.core.rules import (
     get_available_rules,
     install_rule,
     uninstall_rule,
@@ -108,8 +108,8 @@ UPDATE_AVAILABLE = False
 def check_update_in_background():
     global UPDATE_AVAILABLE
     try:
-        from agychat import VERSION
-        url = "https://raw.githubusercontent.com/thefarrukhdev/agychat/master/agychat/__init__.py"
+        from agyhub import VERSION
+        url = "https://raw.githubusercontent.com/thefarrukhdev/agyhub/master/agyhub/__init__.py"
         req = urllib.request.urlopen(url, timeout=3)
         content = req.read().decode('utf-8')
         for line in content.splitlines():
@@ -124,10 +124,10 @@ def check_update_in_background():
 def perform_update():
     import shutil
     import time
-    from agychat.ui.colors import Colors
+    from agyhub.ui.colors import Colors
 
-    repo_url = "git+https://github.com/thefarrukhdev/agychat.git"
-    print(f"\n{Colors.CYAN}Downloading and updating AgyChat...{Colors.RESET}")
+    repo_url = "git+https://github.com/thefarrukhdev/agyhub.git"
+    print(f"\n{Colors.CYAN}Downloading and updating AgyHub...{Colors.RESET}")
 
     # Determine the best package manager based on installation environment
     if "pipx" in sys.prefix and shutil.which("pipx"):
@@ -142,7 +142,7 @@ def perform_update():
     try:
         res = subprocess.run(cmd)
         if res.returncode == 0:
-            print(f"\n{Colors.GREEN}✅ Successfully updated to the latest version! Please restart AgyChat.{Colors.RESET}")
+            print(f"\n{Colors.GREEN}✅ Successfully updated to the latest version! Please restart AgyHub.{Colors.RESET}")
             sys.exit(0)
     except Exception as e:
         print(f"\n{Colors.RED}Automatic update failed: {e}{Colors.RESET}")
@@ -252,7 +252,7 @@ def main():
         return
 
     if args.sync_rules:
-        print(f"{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/agychat)...{Colors.RESET}")
+        print(f"{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/agyhub)...{Colors.RESET}")
         import sys
         sys.stdout.flush()
         count, _ = sync_rules_from_github()
@@ -453,7 +453,7 @@ def main():
                             execute_resume_session(sessions[idx]['id'])
                             break
                 elif key == '?':
-                    print(f"\n{Colors.BOLD}{Colors.CYAN}AgyChat Help Menu{Colors.RESET}\n")
+                    print(f"\n{Colors.BOLD}{Colors.CYAN}AgyHub Help Menu{Colors.RESET}\n")
                     print(f"  {Colors.BOLD}[↑ / ↓]{Colors.RESET} Navigate up and down")
                     print(f"  {Colors.BOLD}[ Enter ]{Colors.RESET} Resume selected session")
                     print(f"  {Colors.BOLD}[  s  ]{Colors.RESET} Live search through prompts and tags")
@@ -628,7 +628,7 @@ def main():
                         import time
                         time.sleep(0.3)
                 elif key == 'u': # Sync from GitHub
-                    print(f"\n{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/agychat)...{Colors.RESET}")
+                    print(f"\n{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/agyhub)...{Colors.RESET}")
                     import sys, time
                     sys.stdout.flush()
                     count, _ = sync_rules_from_github()

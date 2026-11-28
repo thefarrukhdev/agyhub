@@ -9,7 +9,7 @@ Manages OAuth tokens across:
 """
 
 import sys
-from agychat.core.accounts import cli_main
+from agyhub.core.accounts import cli_main
 
 if __name__ == "__main__":
     cli_main()
