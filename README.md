@@ -1,36 +1,20 @@
-<div align="center">
+# agyhub
 
-# 🚀 AgyHub 
-### The Ultimate Antigravity Session & Account Manager
+Terminal session manager for [Google Antigravity](https://antigravity.google). List, search, tag, pin and resume past sessions, switch between saved accounts, and check quotas, all from one keyboard-driven table. Interface in English, Russian and Uzbek.
 
-A fast, lightweight Terminal User Interface (TUI) to view, manage, and seamlessly resume [Google Antigravity (AGY)](https://github.com/google/antigravity) CLI sessions, complete with native Multi-Account OAuth switching and live limits checking!
+<img src="assets/screenshot.png" alt="agyhub listing recent Antigravity sessions in a terminal table" width="800"/>
 
-<img src="assets/screenshot.png" alt="AgyHub Screenshot" width="800"/>
+## Features
 
-[![UI Preview](https://img.shields.io/badge/UI-Beautiful_Box_Drawing-cyan)](#)
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](#)
-[![Cross-Platform Keyring](https://img.shields.io/badge/Keyring-Linux%20%7C%20macOS%20%7C%20Windows-brightgreen)](#)
-[![License](https://img.shields.io/badge/License-MIT-purple)](#)
+- **Sessions**: browse every past session with its first prompt, filter live with `s`, resume with `Enter`. Transcripts are parsed lazily, so the list stays fast with hundreds of sessions.
+- **Tags and pins**: name important sessions (`t` / `--tag`) and keep them at the top (`p` / `--pin`).
+- **Accounts**: save several Antigravity logins, switch or rotate between them, and check remaining quota on all of them (`c` / `--limits`). When a session hits a 429 `RESOURCE_EXHAUSTED`, agyhub can switch to an account with quota left and resume the conversation.
+- **Rules**: view, install and sync the Gemini rule files in `~/.gemini/config/rules/` (`r` / `--rules`).
+- **Languages**: `en`, `ru`, `uz`, detected from the OS or set with `--lang`.
+- **Updates**: checks for a new version in the background; press `u` to update.
+- **Cross-platform**: credentials go to the OS keyring through [`keyring`](https://pypi.org/project/keyring/) (Secret Service, macOS Keychain, Windows Credential Manager), with `secret-tool` / `security` fallbacks.
 
-[Features](#-features) • [Installation](#-installation) • [Usage](#-usage) • [Architecture](#-architecture)
-
-</div>
-
----
-
-## ✨ Features
-
-- **🔐 Multi-Account, Live Auto-Switch & Limits Checker**: Syncs multiple Antigravity IDE and CLI accounts seamlessly. Press `c` to check quotas across all your emails, and when a session hits a 429 quota limit (`RESOURCE_EXHAUSTED`), AgyHub automatically switches to an account with remaining quota and resumes the conversation!
-- **🧠 Built-in Senior AI Rules Manager**: Seamlessly manages and activates elite Antigravity/Gemini AI rules (`senior-developer`, `cli-permissions`, `security-and-secrets`). Press `r` in the TUI to toggle or use `--rules` / `--install-rules` to elevate your AI agent to an autonomous, senior-level software engineer!
-- **🌍 Multilingual (i18n)**: Fully supports English (`en`), Russian (`ru`), and Uzbek (`uz`). Auto-detects your system language or can be set manually via `--lang`.
-- **🎨 Stunning Interactive UI**: Beautiful box-drawn terminal tables with modern ANSI colors, complete with **Live Keyboard Navigation**! Use arrow keys `↑/↓` to select, `Enter` to resume, `s` for live filtering, `t` to tag, and `p` to pin right from the UI.
-- **⚡ Lightweight & Cross-Platform**: Minimal footprint (`keyring` for Linux/macOS/Windows OS keyring support plus native `secret-tool`/`security` fallbacks). Extremely portable.
-- **🚀 Lightning Fast**: Optimized lazy-parsing of massive `.jsonl` transcript logs. It reads only what's necessary, making it blazing fast even with hundreds of sessions.
-- **🏷️ Tagging & 📌 Pinning**: Give custom names to your important sessions (`--tag` or `t`) and pin them to the top of the list (`--pin` or `p`).
-- **🔍 Live Search**: Type `s` in the UI to instantly filter past sessions in real-time as you type, or use `--search` from the CLI.
-- **🔄 Auto-Updater**: AgyHub will automatically check for new releases in the background and let you update seamlessly with a single keypress (`u`)!
-
-## 📦 Installation
+## Installation
 
 Install AgyHub directly from GitHub using `uv` (recommended) or `pipx`:
 
@@ -42,7 +26,7 @@ Installing the package automatically sets up everything needed across Linux, mac
 - `agyhub` — Interactive TUI for Sessions, Multi-Account Switching, Limits & AI Rules
 - `agy-oauth-manager` — Standalone headless OAuth account switcher & quotas checker
 
-## 🛠️ Usage
+## Usage
 
 ### Interactive TUI Mode
 Simply run:
@@ -81,17 +65,21 @@ agyhub -s "react"             # Search for "react" in your history
 agyhub --clear-all            # Safely clear all history
 ```
 
-## ⚙️ Architecture
+## Layout
 
-AgyHub follows strict **SOLID** and **DRY** principles, modularized into a professional package structure:
-- `core/` — Handles lazy file I/O, state management, accounts/limits tracking, and configuration.
-- `ui/` — Terminal rendering, dynamic grid alignment, accounts table, and ANSI coloring.
-- `i18n/` — Zero-dependency robust translation system with automatic OS language fallback.
-- `cli.py` — The core event loop, live search, and CLI argument parsing.
+- `core/`: transcript parsing, session metadata, accounts and quota checks, rule files, configuration.
+- `ui/`: table rendering for sessions, accounts and rules; ANSI colors.
+- `i18n/`: translations with OS language detection.
+- `cli.py`: argument parsing and the interactive event loop.
 
-## 🤝 Contributing
-Contributions, issues, and feature requests are welcome! Feel free to check the [issues page](https://github.com/thefarrukhdev/agyhub/issues).
+## Development
 
-## 📜 License
+```bash
+uv run --with pytest python -m pytest -q tests
+```
 
-MIT License. Do whatever you want with it! Built for the developer community.
+Issues and pull requests are welcome: [github.com/thefarrukhdev/agyhub/issues](https://github.com/thefarrukhdev/agyhub/issues).
+
+## License
+
+MIT

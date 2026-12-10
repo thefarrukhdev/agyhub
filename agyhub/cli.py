@@ -32,7 +32,6 @@ from agyhub.core.accounts import (
 from agyhub.ui.rules_table import print_rules_table
 from agyhub.core.rules import (
     get_available_rules,
-    install_rule,
     uninstall_rule,
     toggle_rule,
     install_all_rules,
@@ -263,7 +262,6 @@ def main():
 
     if args.sync_rules:
         print(f"{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/agyhub)...{Colors.RESET}")
-        import sys
         sys.stdout.flush()
         count, _ = sync_rules_from_github()
         print(f"{Colors.GREEN}{_t('rules_sync_success', n=count)}{Colors.RESET}")
@@ -319,7 +317,7 @@ def main():
     page = args.page
     limit = args.number if args.number > 0 else total_count
     interactive_delete = args.delete
-    action_text = _t('action_delete') if interactive_delete else _t('action_resume')
+
     color = Colors.RED if interactive_delete else Colors.MAGENTA
 
     selected_idx = 0
@@ -359,7 +357,6 @@ def main():
                     print(f" {Colors.BOLD}{Colors.CYAN}Search 🔍 : {Colors.RESET}{input_buffer}", end="")
                 else:
                     print(f" {Colors.BOLD}{color}▶ {Colors.RESET}{input_buffer}", end="")
-                import sys
                 sys.stdout.flush()
                 
                 key = read_key()
@@ -498,7 +495,6 @@ def main():
             print_accounts_table(saved, curr, accounts_selected_idx)
             
             print(f" {Colors.BOLD}{Colors.CYAN}Accounts ⚙️ : {Colors.RESET}{Colors.DIM}[Enter] Switch  |  [a] Add  |  [d] Delete  |  [c] Limits  |  [r] Rules  |  [Tab] Next{Colors.RESET} ", end="")
-            import sys
             sys.stdout.flush()
             
             try:
@@ -517,7 +513,7 @@ def main():
                         accounts_selected_idx += 1
                 elif key == 's':
                     print(f"\n{Colors.CYAN}Saving active login...{Colors.RESET}")
-                    import sys, time
+                    import time
                     sys.stdout.flush()
                     ok, msg = save_current_account()
                     print(f"{Colors.GREEN if ok else Colors.RED}{msg}{Colors.RESET}")
@@ -525,14 +521,13 @@ def main():
                 elif key == 'c':
                     print_account_status()
                     print(f"{Colors.DIM}Press any key to return...{Colors.RESET}")
-                    import sys
                     sys.stdout.flush()
                     read_key()
                 elif key == 'd':
                     if len(saved) > 0 and 0 <= accounts_selected_idx < len(saved):
                         email_to_del = saved[accounts_selected_idx]
                         print(f"\n{Colors.RED}Are you sure you want to delete {Colors.BOLD}{email_to_del}{Colors.RESET}{Colors.RED}? (y/N): {Colors.RESET}", end="")
-                        import sys, time
+                        import time
                         sys.stdout.flush()
                         confirm = input().strip().lower()
                         if confirm == 'y':
@@ -545,7 +540,7 @@ def main():
                     print(f"  {Colors.BOLD}[2]{Colors.RESET} Paste token JSON manually")
                     print(f"  {Colors.BOLD}[q/Esc]{Colors.RESET} Cancel")
                     print(f"\n{Colors.DIM}Choose option [1/2]: {Colors.RESET}", end="")
-                    import sys, time
+                    import time
                     sys.stdout.flush()
                     opt = read_key()
                     if opt in ('1', '\n', '\r', ' '):
@@ -572,7 +567,7 @@ def main():
                     if len(saved) > 0 and 0 <= accounts_selected_idx < len(saved):
                         email_to_switch = saved[accounts_selected_idx]
                         print(f"\n{Colors.CYAN}Switching to {email_to_switch}...{Colors.RESET}")
-                        import sys, time
+                        import time
                         sys.stdout.flush()
                         ok, msg = switch_account(email_to_switch)
                         if ok:
@@ -585,7 +580,7 @@ def main():
                     if len(saved) > 0 and 0 <= idx < len(saved):
                         email_to_switch = saved[idx]
                         print(f"\n{Colors.CYAN}Switching to {email_to_switch}...{Colors.RESET}")
-                        import sys, time
+                        import time
                         sys.stdout.flush()
                         ok, msg = switch_account(email_to_switch)
                         if ok:
@@ -608,7 +603,6 @@ def main():
             print_rules_table(rules, rules_selected_idx)
             
             print(f" {Colors.BOLD}{Colors.CYAN}{_t('rules_prompt')}{Colors.RESET} ", end="")
-            import sys
             sys.stdout.flush()
             
             try:
@@ -647,7 +641,7 @@ def main():
                         time.sleep(0.3)
                 elif key == 'u': # Sync from GitHub
                     print(f"\n{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/agyhub)...{Colors.RESET}")
-                    import sys, time
+                    import time
                     sys.stdout.flush()
                     count, _ = sync_rules_from_github()
                     print(f"{Colors.GREEN}{_t('rules_sync_success', n=count)}{Colors.RESET}")

@@ -6,7 +6,6 @@ DB location: ~/.gemini/agyhub_cache.db
 """
 
 import sqlite3
-import os
 from pathlib import Path
 from typing import List, Dict
 
