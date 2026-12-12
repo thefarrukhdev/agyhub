@@ -30,7 +30,7 @@ _STARS = (
     (2, 0.94, True), (3, 0.17, True), (3, 0.62, False), (3, 0.72, True),
 )
 
-_ORANGE = '\033[38;2;215;119;87m'
+ORANGE = '\033[38;2;215;119;87m'
 SELECTED = '\033[48;2;215;119;87m\033[38;5;232m'
 _MOONLIGHT = '\033[38;2;240;230;200m'
 _STARLIGHT = '\033[1;38;2;255;255;255m'
@@ -62,7 +62,7 @@ def _scene(width: int) -> List[str]:
         draw('*', row, int(share * (width - 1)), _STARLIGHT if bright else _HAZE)
     draw(_CLOUD, 0, int(width * 0.2), _HAZE)
     draw(_MOON, 0, moon_col, _MOONLIGHT)
-    draw(_CLAWD, _CLAWD_ROW, _CLAWD_COL, _ORANGE)
+    draw(_CLAWD, _CLAWD_ROW, _CLAWD_COL, ORANGE)
 
     lines = []
     for row in range(height):
@@ -85,7 +85,7 @@ def claude_header(title: str, stats: str, columns: int, with_scene: bool) -> Lis
         lines = []
         for i, art in enumerate(_CLAWD):
             style, text = texts[i] if i < len(texts) else ('', '')
-            lines.append(f"{' ' * _CLAWD_COL}{_ORANGE}{art}{Colors.RESET}   {style}{fit(text, room).rstrip()}{Colors.RESET}")
+            lines.append(f"{' ' * _CLAWD_COL}{ORANGE}{art}{Colors.RESET}   {style}{fit(text, room).rstrip()}{Colors.RESET}")
         return lines
 
     width = columns - 1

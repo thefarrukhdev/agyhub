@@ -308,7 +308,7 @@ class CliAndUiRegressionTests(unittest.TestCase):
              mock.patch("agyhub.cli.print_accounts_table"), \
              mock.patch("agyhub.cli.get_saved_accounts", return_value=[]), \
              mock.patch("agyhub.cli.get_current_account", return_value=None), \
-             mock.patch("agyhub.cli.read_key", side_effect=lambda: next(keys)), \
+             mock.patch("agyhub.cli.read_key", side_effect=lambda **_: next(keys)), \
              mock.patch("agyhub.cli.print_account_status") as mock_status, \
              mock.patch("threading.Thread"):
             cli.main()
@@ -326,7 +326,7 @@ class CliAndUiRegressionTests(unittest.TestCase):
              mock.patch("agyhub.cli.print_accounts_table") as mock_acct_tbl, \
              mock.patch("agyhub.cli.get_saved_accounts", return_value=[]), \
              mock.patch("agyhub.cli.get_current_account", return_value=None), \
-             mock.patch("agyhub.cli.read_key", side_effect=lambda: next(keys)), \
+             mock.patch("agyhub.cli.read_key", side_effect=lambda **_: next(keys)), \
              mock.patch("agyhub.cli.print_account_status") as mock_status, \
              mock.patch("threading.Thread"):
             cli.main()

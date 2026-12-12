@@ -17,6 +17,7 @@ from agyhub.core.session import (
 )
 from agyhub.core.db import invalidate_session, update_session_meta
 from agyhub.core.input import read_key
+from agyhub.core.updater import UpdateCheck, perform_update
 from agyhub.ui.accounts_table import print_accounts_table
 from agyhub.core.accounts import (
     get_saved_accounts,
@@ -100,62 +101,6 @@ def ui_set_tag(session: Dict, tag: str):
         print(f"{Colors.RED}{_t('error_tag', e=e)}{Colors.RESET}")
 
 
-import threading
-import urllib.request
-import subprocess
-
-UPDATE_AVAILABLE = False
-def check_update_in_background():
-    global UPDATE_AVAILABLE
-    try:
-        from agyhub import VERSION
-        url = "https://raw.githubusercontent.com/thefarrukhdev/agyhub/master/agyhub/__init__.py"
-        req = urllib.request.urlopen(url, timeout=3)
-        content = req.read().decode('utf-8')
-        for line in content.splitlines():
-            if line.startswith('VERSION'):
-                remote_version = line.split('=')[1].strip().strip('"').strip("'")
-                if remote_version != VERSION:
-                    UPDATE_AVAILABLE = True
-                break
-    except Exception:
-        pass
-
-def perform_update():
-    import shutil
-    import time
-    from agyhub.ui.colors import Colors
-
-    repo_url = "git+https://github.com/thefarrukhdev/agyhub.git"
-    print(f"\n{Colors.CYAN}Downloading and updating AgyHub...{Colors.RESET}")
-
-    # Determine the best package manager based on installation environment
-    if "pipx" in sys.prefix and shutil.which("pipx"):
-        cmd = ["pipx", "install", repo_url, "--force"]
-    elif shutil.which("uv"):
-        cmd = ["uv", "tool", "install", "--force", "--reinstall", repo_url]
-    elif shutil.which("pipx"):
-        cmd = ["pipx", "install", repo_url, "--force"]
-    else:
-        cmd = [sys.executable, "-m", "pip", "install", "-U", "--force-reinstall", "--no-cache-dir", repo_url]
-
-    try:
-        res = subprocess.run(cmd)
-        if res.returncode == 0:
-            print(f"\n{Colors.GREEN}✅ Successfully updated to the latest version! Please restart AgyHub.{Colors.RESET}")
-            sys.exit(0)
-    except Exception as e:
-        print(f"\n{Colors.RED}Automatic update failed: {e}{Colors.RESET}")
-
-    print(f"\n{Colors.YELLOW}Please update manually by running one of the following:{Colors.RESET}")
-    if shutil.which("pipx"):
-        print(f"  {Colors.BOLD}pipx install {repo_url} --force{Colors.RESET}")
-    if shutil.which("uv"):
-        print(f"  {Colors.BOLD}uv tool install --force --reinstall {repo_url}{Colors.RESET}")
-    print(f"  {Colors.BOLD}pip install -U --force-reinstall {repo_url}{Colors.RESET}")
-    time.sleep(3)
-
-
 def _read_multiline_json_input() -> str:
     """Read single-line or pretty-printed multi-line JSON pasted into stdin."""
     lines: List[str] = []
@@ -182,7 +127,7 @@ def _read_multiline_json_input() -> str:
 
 
 def main():
-    threading.Thread(target=check_update_in_background, daemon=True).start()
+    update = UpdateCheck().start()
     lang_parser = argparse.ArgumentParser(add_help=False)
     lang_parser.add_argument("--lang")
     lang_args, _ = lang_parser.parse_known_args()
@@ -350,7 +295,7 @@ def main():
             print_beautiful_table(displayed_sessions, total_count=total_count, start_idx=start_idx, page=page, total_pages=total_pages, search_query=current_search_query, selected_idx=selected_idx)
 
             try:
-                if UPDATE_AVAILABLE:
+                if update.version:
                     print(f" {Colors.BOLD}{Colors.YELLOW}[u] Update Available! (Press u to update){Colors.RESET}")
                 
                 if is_searching:
@@ -359,8 +304,10 @@ def main():
                     print(f" {Colors.BOLD}{color}▶ {Colors.RESET}{input_buffer}", end="")
                 sys.stdout.flush()
                 
-                key = read_key()
-                
+                key = read_key(wake=None if update.version else update.found)
+                if not key:  # an update was found: redraw to show it
+                    continue
+
                 if is_searching:
                     if key == '\x1b': # ESC
                         is_searching = False
@@ -415,7 +362,7 @@ def main():
                         import time
                         time.sleep(0.5)
                     continue
-                elif key == 'u' and UPDATE_AVAILABLE and not input_buffer:
+                elif key == 'u' and update.version and not input_buffer:
                     perform_update()
                     break
                 elif key in ('q', 'Q', '\x1b') and not input_buffer:

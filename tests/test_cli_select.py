@@ -15,7 +15,7 @@ class SelectUnknownSessionTest(unittest.TestCase):
     @mock.patch("sys.argv", ["agyhub", "does-not-exist"])
     @mock.patch.object(cli, "resolve_session_selection", return_value=None)
     @mock.patch.object(cli, "get_sessions", return_value=[])
-    @mock.patch.object(cli, "check_update_in_background")
+    @mock.patch.object(cli, "UpdateCheck")
     def test_unknown_selection_exits_with_code_1(self, *_mocks):
         with self.assertRaises(SystemExit) as ctx:
             cli.main()

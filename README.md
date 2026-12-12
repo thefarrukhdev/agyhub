@@ -9,13 +9,15 @@ Terminal session manager for [Google Antigravity](https://antigravity.google). L
 - **Sessions**: browse every past session with its first prompt, filter live with `s`, resume with `Enter`. Transcripts are parsed lazily, so the list stays fast with hundreds of sessions.
 - **Tags and pins**: name important sessions (`t` / `--tag`) and keep them at the top (`p` / `--pin`).
 - **Accounts**: save several Antigravity logins, switch or rotate between them, and check remaining quota on all of them (`c` / `--limits`). When a session hits a 429 `RESOURCE_EXHAUSTED`, agyhub can switch to an account with quota left and resume the conversation.
-- **Claude Code**: a separate command, `claudehub`, lists [Claude Code](https://code.claude.com) sessions from every project in one table. Search everything you typed in them, tag, pin, and resume each one in the folder it started in. Transcripts are read-only; claudehub never edits or deletes them.
+- **Claude Code**: a separate command, `claudehub`, lists [Claude Code](https://code.claude.com) sessions from every project in one table. Preview how each conversation ended, see which ones are open right now, search everything you typed, rename, tag, pin, and resume each one in the folder it started in. Transcripts are read-only; claudehub never edits or deletes them.
 - **Rules**: view, install and sync the Gemini rule files in `~/.gemini/config/rules/` (`r` / `--rules`).
 - **Languages**: `en`, `ru`, `uz`, detected from the OS or set with `--lang`.
-- **Updates**: checks for a new version in the background; press `u` to update.
-- **Cross-platform**: credentials go to the OS keyring through [`keyring`](https://pypi.org/project/keyring/) (Secret Service, macOS Keychain, Windows Credential Manager), with `secret-tool` / `security` fallbacks.
+- **Updates**: checks for a new version in the background; press `u` to update, in `agyhub` or `claudehub`.
+- **Credentials**: stored in the OS keyring through [`keyring`](https://pypi.org/project/keyring/), with `secret-tool` / `security` fallbacks.
 
 ## Installation
+
+Built for and tested on **Linux** (Python 3.8+). macOS should work but is not tested. Windows is not supported natively.
 
 Install AgyHub directly from GitHub using `uv` (recommended) or `pipx`:
 
@@ -23,7 +25,7 @@ Install AgyHub directly from GitHub using `uv` (recommended) or `pipx`:
 uv tool install --force --reinstall git+https://github.com/thefarrukhdev/agyhub.git
 ```
 
-Installing the package automatically sets up everything needed across Linux, macOS, and Windows:
+This installs three commands:
 - `agyhub` — Interactive TUI for Sessions, Multi-Account Switching, Limits & AI Rules
 - `claudehub` — Claude Code sessions from all projects
 - `agy-oauth-manager` — Standalone headless OAuth account switcher & quotas checker
@@ -69,13 +71,16 @@ agyhub --clear-all            # Safely clear all history
 
 ### Claude Code sessions
 ```bash
-claudehub                     # Interactive table: Enter resume, s search, t tag, p pin, q quit
+claudehub                     # Interactive table: Enter resume, s search, r rename, t tag, p pin, q quit
 claudehub 3                   # Resume session #3 in its own project folder
 claudehub -s "vercel"         # Search titles, projects, tags and your messages
-claudehub -t "deploy" 3       # Name session #3
+claudehub --name "Deploy" 3   # Rename session #3 (only in claudehub)
+claudehub -t "work" 3         # Tag session #3
 claudehub --pin 3             # Keep it on top
 claudehub --list              # Print the table and exit
 ```
+
+`●` marks a session that is open in a running Claude Code; claudehub asks before opening it a second time. The preview column needs a terminal at least 131 columns wide. When you leave Claude, you are back in the list.
 
 Claude Code deletes old transcripts after 30 days by default. To keep them longer, set `"cleanupPeriodDays"` in `~/.claude/settings.json`.
 

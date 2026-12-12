@@ -18,6 +18,7 @@ def main() -> None:
     parser.add_argument('-n', '--number', type=int, default=15, help=_t('arg_num'))
     parser.add_argument('-p', '--page', type=int, default=1, help=_t('arg_page'))
     parser.add_argument('-s', '--search', default='', help=_t('arg_search'))
+    parser.add_argument('--name', help=_t('claude_arg_name'))
     parser.add_argument('-t', '--tag', help=_t('arg_tag'))
     parser.add_argument('--untag', action='store_true', help=_t('arg_untag'))
     parser.add_argument('--pin', action='store_true', help=_t('arg_pin'))
@@ -26,7 +27,7 @@ def main() -> None:
     parser.add_argument('--lang', choices=['en', 'ru', 'uz'], help=_t('arg_lang'))
     args = parser.parse_args()
 
-    if not args.select and (args.tag is not None or args.untag or args.pin or args.unpin):
+    if not args.select and (args.name is not None or args.tag is not None or args.untag or args.pin or args.unpin):
         parser.error(_t('claude_select_required'))
 
     interactive = sys.stdin.isatty() and sys.stdout.isatty()

@@ -17,7 +17,8 @@ def get_relative_time(mtime: float) -> str:
     if diff < timedelta(hours=1):
         return _t('min_ago', n=diff.seconds // 60)
     if diff < timedelta(days=1):
-        return _t('hrs_ago', n=diff.seconds // 3600)
+        hours = diff.seconds // 3600
+        return _t('hr_ago' if hours == 1 else 'hrs_ago', n=hours)
     if diff < timedelta(days=2):
         return _t('yesterday')
     return _t('days_ago', n=diff.days)
