@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agyhub"
-version = "2.1.7"
+version = "2.2.0"
 description = "A fast CLI & TUI tool to view, search, and resume Antigravity AI sessions, switch accounts, and manage AI rules."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 agyhub = "agyhub.cli:main"
+claudehub = "agyhub.claude_cli:main"
 agy-oauth-manager = "agyhub.core.accounts:cli_main"
 
 [tool.setuptools.packages.find]

@@ -9,6 +9,7 @@ Terminal session manager for [Google Antigravity](https://antigravity.google). L
 - **Sessions**: browse every past session with its first prompt, filter live with `s`, resume with `Enter`. Transcripts are parsed lazily, so the list stays fast with hundreds of sessions.
 - **Tags and pins**: name important sessions (`t` / `--tag`) and keep them at the top (`p` / `--pin`).
 - **Accounts**: save several Antigravity logins, switch or rotate between them, and check remaining quota on all of them (`c` / `--limits`). When a session hits a 429 `RESOURCE_EXHAUSTED`, agyhub can switch to an account with quota left and resume the conversation.
+- **Claude Code**: a separate command, `claudehub`, lists [Claude Code](https://code.claude.com) sessions from every project in one table. Search everything you typed in them, tag, pin, and resume each one in the folder it started in. Transcripts are read-only; claudehub never edits or deletes them.
 - **Rules**: view, install and sync the Gemini rule files in `~/.gemini/config/rules/` (`r` / `--rules`).
 - **Languages**: `en`, `ru`, `uz`, detected from the OS or set with `--lang`.
 - **Updates**: checks for a new version in the background; press `u` to update.
@@ -24,6 +25,7 @@ uv tool install --force --reinstall git+https://github.com/thefarrukhdev/agyhub.
 
 Installing the package automatically sets up everything needed across Linux, macOS, and Windows:
 - `agyhub` — Interactive TUI for Sessions, Multi-Account Switching, Limits & AI Rules
+- `claudehub` — Claude Code sessions from all projects
 - `agy-oauth-manager` — Standalone headless OAuth account switcher & quotas checker
 
 ## Usage
@@ -64,6 +66,20 @@ agyhub --pin 3                # Pin session #3 to the top
 agyhub -s "react"             # Search for "react" in your history
 agyhub --clear-all            # Safely clear all history
 ```
+
+### Claude Code sessions
+```bash
+claudehub                     # Interactive table: Enter resume, s search, t tag, p pin, q quit
+claudehub 3                   # Resume session #3 in its own project folder
+claudehub -s "vercel"         # Search titles, projects, tags and your messages
+claudehub -t "deploy" 3       # Name session #3
+claudehub --pin 3             # Keep it on top
+claudehub --list              # Print the table and exit
+```
+
+Claude Code deletes old transcripts after 30 days by default. To keep them longer, set `"cleanupPeriodDays"` in `~/.claude/settings.json`.
+
+claudehub is an unofficial tool, not affiliated with or endorsed by Anthropic. Claude and the Claude Code mascot belong to Anthropic.
 
 ## Layout
 
