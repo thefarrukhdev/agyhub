@@ -6,6 +6,7 @@ from agyhub.i18n.manager import _t
 from agyhub.ui.claude_header import LOGO_HEIGHT, SCENE_HEIGHT, SELECTED, claude_header
 from agyhub.ui.claude_preview import preview_lines
 from agyhub.ui.colors import Colors
+from agyhub.ui.preview import preview_width
 from agyhub.ui.text import fit
 
 _TIME_W = 14
@@ -17,9 +18,6 @@ _NARROW_PROJECT_W = 10
 _FRAME_HEIGHT = 7
 # Columns in front of the title: number, time and project with their separators
 _LEFT_W = 9 + (_TIME_W + 3) + (_PROJECT_W + 3)
-_MIN_TITLE_W = 30
-_MIN_PREVIEW_W = 44
-_MAX_PREVIEW_W = 90
 # The preview stays readable when a search leaves only one or two rows
 _MIN_PREVIEW_H = 12
 
@@ -27,12 +25,6 @@ _MIN_PREVIEW_H = 12
 def rows_that_fit() -> int:
     """How many sessions fit on screen below the small header."""
     return max(1, shutil.get_terminal_size((120, 30)).lines - LOGO_HEIGHT - _FRAME_HEIGHT)
-
-
-def _preview_width(columns: int) -> int:
-    """Width of the preview column, 0 if the terminal is too narrow for one."""
-    width = min(_MAX_PREVIEW_W, (columns - _LEFT_W) * 55 // 100)
-    return width if width >= _MIN_PREVIEW_W and columns - _LEFT_W - width - 4 >= _MIN_TITLE_W else 0
 
 
 def print_claude_table(sessions: List[Dict], total_count: int, start_idx: int, page: int,
@@ -43,7 +35,7 @@ def print_claude_table(sessions: List[Dict], total_count: int, start_idx: int, p
         print('\033[2J\033[H', end='')
 
     columns, rows = shutil.get_terminal_size((120, 30))
-    preview_w = _preview_width(columns) if interactive and sessions else 0
+    preview_w = preview_width(columns, _LEFT_W) if interactive and sessions else 0
     project_w = _PROJECT_W if columns >= _NARROW else _NARROW_PROJECT_W
     left_w = _LEFT_W - _PROJECT_W + project_w
     title_w = max(20, columns - left_w - (preview_w + 3 if preview_w else 0) - 1)

@@ -1,91 +1,24 @@
-from typing import List, Dict
-from agyhub.ui.colors import Colors
+"""agyhub's list of Gemini rule files."""
+
+from typing import Dict, List
+
 from agyhub.i18n.manager import _t
+from agyhub.ui.colors import Colors
+from agyhub.ui.orbit_table import Cell, Column, print_orbit_table
 
-def print_rules_table(rules: List[Dict], selected_idx: int):
-    """Render a beautiful terminal UI table for Antigravity AI rules."""
-    print("\033[2J\033[H", end="")
-    
-    title = _t('rules_title')
-    active_count = sum(1 for r in rules if r.get('is_installed'))
-    stats_line = _t('rules_stats', active=active_count, total=len(rules))
 
-    logo = [
-        '     \x1b[38;2;219;177;49m▄\x1b[38;2;242;146;46;48;2;246;145;46m▀\x1b[38;2;240;114;54;48;2;243;115;55m▀\x1b[38;2;240;88;59;49m▄\x1b[m',
-        '    \x1b[38;2;158;195;69;48;2;134;198;78m▀\x1b[38;2;181;180;62;48;2;117;180;94m▀\x1b[38;2;226;153;61;48;2;204;149;77m▀\x1b[38;2;246;122;52;48;2;239;121;71m▀\x1b[38;2;248;106;53;48;2;225;102;82m▀\x1b[38;2;239;84;66;48;2;225;79;89m▀\x1b[m',
-        '   \x1b[38;2;124;194;81;48;2;128;198;84m▀\x1b[38;2;113;194;92;48;2;84;184;129m▀\x1b[38;2;92;169;143;48;2;64;151;222m▀\x1b[38;2;92;145;179;49m▀\x1b[38;2;131;115;176m▀\x1b[38;2;116;111;195;48;2;74;126;228m▀\x1b[38;2;153;93;168;48;2;112;110;206m▀\x1b[38;2;156;91;151;48;2;143;100;180m▀\x1b[m',
-        '  \x1b[38;2;109;198;148m▄\x1b[38;2;97;195;125;48;2;98;186;213m▀\x1b[38;2;67;174;171;48;2;71;168;220m▀\x1b[m    \x1b[38;2;74;128;234;48;2;61;137;251m▀\x1b[38;2;108;115;216;48;2;74;129;240m▀\x1b[38;2;101;121;225;49m▄\x1b[m',
-        ' \x1b[38;2;103;185;244m▄\x1b[38;2;107;199;163;48;2;100;182;246m▀\x1b[38;2;100;182;246;49m▀\x1b[m      \x1b[38;2;56;134;251m▀\x1b[38;2;72;129;244;48;2;56;131;249m▀\x1b[38;2;61;133;252;49m▄\x1b[m'
-    ]
-    pads_logo = ["     ", "    ", "   ", "  ", " "]
-
-    text_lines = [
-        "",
-        f"{Colors.BOLD}{Colors.CYAN}{title}{Colors.RESET}",
-        f"{Colors.DIM}{stats_line}{Colors.RESET}",
-        "",
-        ""
-    ]
-    
-    print()
-    for i in range(5):
-        print(f" {logo[i]}{pads_logo[i]}    {text_lines[i]}")
-    print()
-
-    col_status = _t('rules_col_status')
-    col_name = _t('rules_col_name')
-    col_desc = _t('rules_col_desc')
-
-    print(f"{Colors.DIM}   {'#':<3} │ {col_status:<14} │ {col_name:<28} │ {col_desc}{Colors.RESET}")
-    print(f"{Colors.DIM} ──────┼────────────────┼──────────────────────────────┼───────────────────────────────────────────────────────{Colors.RESET}")
-
-    if not rules:
-        print(f"       │                │ {Colors.YELLOW}No rules found. Press [u] to fetch from GitHub.{Colors.RESET}")
-    else:
-        for i, rule in enumerate(rules):
-            idx = i + 1
-            is_active = rule.get("is_installed", False)
-            status_text = _t('rules_status_active') if is_active else _t('rules_status_inactive')
-            
-            raw_name = rule.get("name", rule.get("filename", ""))
-            if len(raw_name) > 26:
-                rule_name = raw_name[:23] + "..."
-            else:
-                rule_name = raw_name
-
-            raw_desc = rule.get("description", "")
-            if len(raw_desc) > 52:
-                desc = raw_desc[:49] + "..."
-            else:
-                desc = raw_desc
-
-            is_selected = (i == selected_idx)
-            
-            pad_name = " " * (28 - len(rule_name))
-            pad_desc = " " * (53 - len(desc))
-
-            if is_selected:
-                raw_line = f"{idx:<3} │ {status_text:<14} │ {rule_name}{pad_name} │ {desc}{pad_desc}"
-                
-                bg = "\033[48;5;39m"  # Blue background
-                fg_black = "\033[38;5;232m" # Black text
-                fg_blue = "\033[38;5;39m"  # Blue foreground
-                reset = "\033[0m"
-                
-                pill_left = f"{fg_blue}{bg}{fg_black}"
-                pill_right = f"{reset}{fg_blue}{reset}"
-                
-                print(f"  {pill_left}{raw_line}{pill_right}")
-            else:
-                idx_str = f"{Colors.BOLD}{Colors.YELLOW}{idx:<3}{Colors.RESET}"
-                if is_active:
-                    status_str = f"{Colors.GREEN}{Colors.BOLD}{status_text:<14}{Colors.RESET}"
-                    name_str = f"{Colors.GREEN}{Colors.BOLD}{rule_name}{pad_name}{Colors.RESET}"
-                else:
-                    status_str = f"{Colors.DIM}{status_text:<14}{Colors.RESET}"
-                    name_str = f"{Colors.RESET}{rule_name}{pad_name}{Colors.RESET}"
-                
-                desc_str = f"{Colors.DIM}{desc}{pad_desc}{Colors.RESET}"
-                print(f"   {idx_str} │ {status_str} │ {name_str} │ {desc_str}")
-
-    print(f"{Colors.DIM} ──────┴────────────────┴──────────────────────────────┴───────────────────────────────────────────────────────{Colors.RESET}\n")
+def print_rules_table(rules: List[Dict], selected_idx: int) -> None:
+    rows = []
+    for rule in rules:
+        active = rule.get('is_installed', False)
+        style = Colors.GREEN + Colors.BOLD if active else ''
+        rows.append((
+            Cell(_t('rules_status_active') if active else _t('rules_status_inactive'), style or Colors.DIM),
+            Cell(rule.get('name', rule.get('filename', '')), style),
+            Cell(' '.join(rule.get('description', '').split()), Colors.DIM),
+        ))
+    print_orbit_table(
+        _t('rules_title'), _t('rules_stats', active=sum(1 for r in rules if r.get('is_installed')), total=len(rules)),
+        [Column(_t('rules_col_status'), 14), Column(_t('rules_col_name'), 28), Column(_t('rules_col_desc'))], rows,
+        first_number=1, selected_idx=selected_idx, empty='No rules found. Press [u] to fetch from GitHub.',
+    )

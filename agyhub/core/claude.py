@@ -16,6 +16,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from agyhub.core.plain_text import clean_text, strip_markdown
 from agyhub.core.session import get_relative_time
 
 DB_PATH = Path.home() / '.gemini' / 'agyhub_claude.db'
@@ -55,19 +56,6 @@ _NOISE_BLOCK_RE = re.compile(
     re.DOTALL,
 )
 _PLACEHOLDER_RE = re.compile(r'\[Image[^\]]*\]|\[Request interrupted by user[^\]]*\]')
-_ANSI_RE = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)', re.DOTALL)
-
-
-# Markdown that only adds noise once a reply is squeezed into a few plain lines
-_MARKDOWN = tuple((re.compile(pattern, re.MULTILINE), replacement) for pattern, replacement in (
-    (r'^\s*```.*$', ''),
-    (r'^\s*\|?[\s:|-]*-{3}[\s:|-]*$', ''),  # table separators and horizontal rules
-    (r'^\s*\|(.*)\|\s*$', r'\1'),
-    (r'^\s*#{1,6}\s+', ''),
-    (r'^\s*[-*]\s+', '• '),
-    (r'!?\[([^\]\n]*)\]\([^)\s]*\)', r'\1'),
-    (r'\*\*|`', ''),
-))
 
 
 class ClaudeLaunchError(Exception):
@@ -125,12 +113,6 @@ def get_live_session_ids() -> Set[str]:
     return live
 
 
-def clean_text(text: str) -> str:
-    """Collapse whitespace and drop escape/control characters that could corrupt the terminal."""
-    collapsed = ' '.join(_ANSI_RE.sub('', text).split())
-    return ''.join(ch for ch in collapsed if ch.isprintable())
-
-
 def _user_text(entry: Dict) -> str:
     """Text the user typed in this transcript entry, or '' for tool results and injected content."""
     if entry.get('isMeta') or entry.get('isSidechain') or entry.get('isCompactSummary'):
@@ -145,10 +127,7 @@ def _assistant_text(entry: Dict) -> str:
     """Claude's visible reply in this transcript entry, without thinking and tool calls."""
     if entry.get('isSidechain') or entry.get('isApiErrorMessage'):
         return ''
-    text = _message_text(entry)
-    for pattern, replacement in _MARKDOWN:
-        text = pattern.sub(replacement, text)
-    return clean_text(text)
+    return clean_text(strip_markdown(_message_text(entry)))
 
 
 def _message_text(entry: Dict) -> str:

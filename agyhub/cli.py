@@ -5,6 +5,7 @@ from typing import List, Dict
 
 from agyhub.i18n.manager import load_language, _t
 from agyhub.ui.colors import Colors
+from agyhub.ui.orbit_table import rows_that_fit
 from agyhub.ui.table import print_beautiful_table
 from agyhub.core.session import (
     get_sessions,
@@ -280,11 +281,12 @@ def main():
         if view_mode == "CHATS":
             sessions = get_sessions(search_query=current_search_query)
             total_count = len(sessions)
-            total_pages = (total_count + limit - 1) // limit if limit > 0 else 1
+            page_size = min(limit, rows_that_fit())
+            total_pages = (total_count + page_size - 1) // page_size
             page = max(1, min(page, total_pages)) if total_pages > 0 else 1
             
-            start_idx = (page - 1) * limit
-            end_idx = start_idx + limit
+            start_idx = (page - 1) * page_size
+            end_idx = start_idx + page_size
             displayed_sessions = sessions[start_idx:end_idx]
             
             if selected_idx >= len(displayed_sessions):
@@ -380,7 +382,7 @@ def main():
                         selected_idx -= 1
                     elif page > 1:
                         page -= 1
-                        selected_idx = limit - 1
+                        selected_idx = page_size - 1
                 elif key == '\x1b[B': # DOWN
                     if selected_idx < len(displayed_sessions) - 1:
                         selected_idx += 1

@@ -293,7 +293,8 @@ class CliAndUiRegressionTests(unittest.TestCase):
         buf = io.StringIO()
         with mock.patch("sys.stdout", buf):
             print_accounts_table([long_email], long_email, 0)
-        self.assertIn(long_email, buf.getvalue())
+        row = next(line for line in buf.getvalue().split("\n") if "aaaa" in line)
+        self.assertIn("…", row)
 
     def test_cli_accounts_limits_branch_not_shadowed(self):
         # Verify 'c' key in ACCOUNTS mode actually calls print_account_status()

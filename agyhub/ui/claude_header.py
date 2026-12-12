@@ -2,6 +2,7 @@
 
 from typing import List
 
+from agyhub.ui.canvas import Canvas, write_over
 from agyhub.ui.colors import Colors
 from agyhub.ui.text import fit
 
@@ -46,34 +47,13 @@ MIN_SCENE_WIDTH = 76
 
 def _scene(width: int) -> List[str]:
     """The sky as rendered lines; the text area next to the mascot is left blank."""
-    height = SCENE_HEIGHT - 1
-    chars = [[' '] * width for _ in range(height)]
-    styles = [[''] * width for _ in range(height)]
-
-    def draw(art, row: int, col: int, style: str) -> None:
-        for y, line in enumerate(art):
-            for x, ch in enumerate(line):
-                if ch != ' ':
-                    chars[row + y][col + x] = ch
-                    styles[row + y][col + x] = style
-
-    moon_col = width - len(_MOON[0]) - 5
+    canvas = Canvas(width, SCENE_HEIGHT - 1)
     for row, share, bright in _STARS:
-        draw('*', row, int(share * (width - 1)), _STARLIGHT if bright else _HAZE)
-    draw(_CLOUD, 0, int(width * 0.2), _HAZE)
-    draw(_MOON, 0, moon_col, _MOONLIGHT)
-    draw(_CLAWD, _CLAWD_ROW, _CLAWD_COL, ORANGE)
-
-    lines = []
-    for row in range(height):
-        out, current = '', ''
-        for ch, style in zip(chars[row], styles[row]):
-            if style != current:
-                out += Colors.RESET + style
-                current = style
-            out += ch
-        lines.append(out + Colors.RESET)
-    return lines
+        canvas.put(row, int(share * (width - 1)), '*', _STARLIGHT if bright else _HAZE)
+    canvas.draw(_CLOUD, 0, int(width * 0.2), _HAZE)
+    canvas.draw(_MOON, 0, width - len(_MOON[0]) - 5, _MOONLIGHT)
+    canvas.draw(_CLAWD, _CLAWD_ROW, _CLAWD_COL, ORANGE)
+    return canvas.lines()
 
 
 def claude_header(title: str, stats: str, columns: int, with_scene: bool) -> List[str]:
@@ -92,7 +72,7 @@ def claude_header(title: str, stats: str, columns: int, with_scene: bool) -> Lis
     room = width - len(_MOON[0]) - 5 - _TEXT_COL - 2
     lines = _scene(width)
     for i, (style, text) in enumerate(texts):
-        # Absolute column: the row already contains color codes, so it cannot be sliced
-        lines[_CLAWD_ROW + i] += f'\r\033[{_TEXT_COL}C{style}{fit(text, room).rstrip()}{Colors.RESET}'
+        row = _CLAWD_ROW + i
+        lines[row] = write_over(lines[row], _TEXT_COL, style + fit(text, room).rstrip())
     lines.append(f"{_HAZE}{'…' * width}{Colors.RESET}")
     return lines

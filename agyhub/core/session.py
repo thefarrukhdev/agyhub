@@ -3,10 +3,12 @@ import re
 import shutil
 import os
 from datetime import datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 
 from agyhub.core.config import BRAIN_DIR
+from agyhub.core.plain_text import clean_text, strip_markdown
 from agyhub.i18n.manager import _t
 
 def get_relative_time(mtime: float) -> str:
@@ -56,6 +58,56 @@ def extract_user_prompt(log_file: Path) -> str:
     except Exception:
         pass
     return _t('prompt_no_prompt')
+
+# The preview needs only the end of a transcript, and they grow to many megabytes
+_PREVIEW_TAIL_BYTES = 512 * 1024
+_PREVIEW_MESSAGES = 12
+_PREVIEW_CHARS = 1200
+
+
+def _typed_text(content: str) -> str:
+    """The user's own words, without the metadata Antigravity adds around them."""
+    match = re.search(r'<USER_REQUEST>(.*?)</USER_REQUEST>', content, re.DOTALL)
+    return clean_text(match.group(1) if match else content)
+
+
+@lru_cache(maxsize=64)
+def _parse_preview(log_file: Path, _mtime_ns: int) -> Tuple[Tuple[str, str], ...]:
+    with open(log_file, 'rb') as f:
+        size = f.seek(0, os.SEEK_END)
+        f.seek(max(0, size - _PREVIEW_TAIL_BYTES))
+        lines = f.read().decode('utf-8', errors='replace').split('\n')
+
+    messages: List[Tuple[str, str]] = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except (ValueError, RecursionError):
+            continue  # the first line is usually cut in half
+        if not isinstance(entry, dict) or not isinstance(entry.get('content'), str):
+            continue
+        if entry.get('type') == 'USER_INPUT':
+            role, text = 'user', _typed_text(entry['content'])
+        elif entry.get('type') == 'PLANNER_RESPONSE':
+            role, text = 'assistant', clean_text(strip_markdown(entry['content']))
+        else:
+            continue
+        if text:
+            # Of the notes written while working, only the last one is the answer
+            if role == 'assistant' and messages and messages[-1][0] == role:
+                messages.pop()
+            messages.append((role, text[:_PREVIEW_CHARS]))
+    return tuple(messages[-_PREVIEW_MESSAGES:])
+
+
+def read_preview(session_path: Path) -> Tuple[Tuple[str, str], ...]:
+    """The latest (role, text) messages of a session, oldest first."""
+    log_file = session_path / '.system_generated' / 'logs' / 'transcript.jsonl'
+    try:
+        return _parse_preview(log_file, log_file.stat().st_mtime_ns)
+    except OSError:
+        return ()
+
 
 def get_sessions(search_query: str = "") -> List[Dict]:
     """Fetch sessions from the SQLite cache (fast startup sync + DB query)."""
