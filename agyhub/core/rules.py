@@ -7,7 +7,7 @@ from typing import List, Dict, Tuple
 RULES_CONFIG_DIR = os.path.expanduser("~/.gemini/config/rules")
 BUNDLED_RULES_DIR = os.path.join(os.path.dirname(__file__), "..", "rules")
 
-GITHUB_RULES_REPO_RAW = "https://raw.githubusercontent.com/thefarrukhdev/agyhub/master/agyhub/rules"
+GITHUB_RULES_REPO_RAW = "https://raw.githubusercontent.com/thefarrukhdev/chatorbit/master/agyhub/rules"
 KNOWN_RULES = [
     "senior-developer.md",
     "cli-permissions.md",

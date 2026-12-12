@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agyhub"
 version = "2.4.0"
-description = "A fast CLI & TUI tool to view, search, and resume Antigravity AI sessions, switch accounts, and manage AI rules."
+description = "Find and resume your AI coding chats from the terminal: agyhub for Google Antigravity, claudehub for Claude Code."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.8"

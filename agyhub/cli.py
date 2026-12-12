@@ -207,7 +207,7 @@ def main():
         return
 
     if args.sync_rules:
-        print(f"{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/agyhub)...{Colors.RESET}")
+        print(f"{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/chatorbit)...{Colors.RESET}")
         sys.stdout.flush()
         count, _ = sync_rules_from_github()
         print(f"{Colors.GREEN}{_t('rules_sync_success', n=count)}{Colors.RESET}")
@@ -589,7 +589,7 @@ def main():
                         import time
                         time.sleep(0.3)
                 elif key == 'u': # Sync from GitHub
-                    print(f"\n{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/agyhub)...{Colors.RESET}")
+                    print(f"\n{Colors.CYAN}Syncing rules from GitHub (thefarrukhdev/chatorbit)...{Colors.RESET}")
                     import time
                     sys.stdout.flush()
                     count, _ = sync_rules_from_github()

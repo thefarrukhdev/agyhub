@@ -1,6 +1,11 @@
-# agyhub
+# ChatOrbit
 
-Terminal session manager for [Google Antigravity](https://antigravity.google). List, search, tag, pin and resume past sessions, switch between saved accounts, and check quotas, all from one keyboard-driven table. Interface in English, Russian and Uzbek.
+Find and resume your AI coding chats from the terminal. One install, two commands:
+
+- **`agyhub`** for [Google Antigravity](https://antigravity.google): sessions, saved accounts, quotas and rule files.
+- **`claudehub`** for [Claude Code](https://code.claude.com): sessions from every project in one table.
+
+Search, tag, pin and preview past sessions without leaving the keyboard. Interface in English, Russian and Uzbek.
 
 <img src="assets/agyhub.png" alt="agyhub: Antigravity sessions with a preview of the selected one" width="880"/>
 
@@ -19,13 +24,13 @@ Terminal session manager for [Google Antigravity](https://antigravity.google). L
 
 Built for and tested on **Linux** (Python 3.8+). macOS should work but is not tested. Windows is not supported natively.
 
-Install AgyHub directly from GitHub using `uv` (recommended) or `pipx`:
+Install ChatOrbit directly from GitHub using `uv` (recommended) or `pipx`:
 
 ```bash
-uv tool install --force --reinstall git+https://github.com/thefarrukhdev/agyhub.git
+uv tool install --force --reinstall git+https://github.com/thefarrukhdev/chatorbit.git
 ```
 
-This installs three commands:
+The Python package is still called `agyhub`, the former name of this project. It installs three commands:
 - `agyhub` — Interactive TUI for Sessions, Multi-Account Switching, Limits & AI Rules
 - `claudehub` — Claude Code sessions from all projects
 - `agy-oauth-manager` — Standalone headless OAuth account switcher & quotas checker
@@ -103,7 +108,7 @@ uv run --with pytest python -m pytest -q tests
 uv run --no-project --with pyte --with pillow --with keyring python scripts/screenshots.py  # README images, from invented data
 ```
 
-Issues and pull requests are welcome: [github.com/thefarrukhdev/agyhub/issues](https://github.com/thefarrukhdev/agyhub/issues).
+Issues and pull requests are welcome: [github.com/thefarrukhdev/chatorbit/issues](https://github.com/thefarrukhdev/chatorbit/issues).
 
 ## License
 

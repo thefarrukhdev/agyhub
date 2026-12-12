@@ -99,7 +99,7 @@ TRANSLATIONS = {
         'arg_rules': 'Manage and view status of Gemini AI rules',
         'arg_install_rules': 'Install and activate all Gemini AI rules into ~/.gemini/config/rules/',
         'arg_uninstall_rules': 'Deactivate all Gemini AI rules',
-        'arg_sync_rules': 'Sync latest rules from GitHub (thefarrukhdev/agyhub)'
+        'arg_sync_rules': 'Sync latest rules from GitHub (thefarrukhdev/chatorbit)'
     },
     'ru': {
         'claude_arg_desc': 'claudehub - сессии Claude Code из всех проектов',
@@ -201,7 +201,7 @@ TRANSLATIONS = {
         'arg_rules': 'Управление и просмотр статуса правил Gemini AI',
         'arg_install_rules': 'Установить и активировать все правила Gemini AI в ~/.gemini/config/rules/',
         'arg_uninstall_rules': 'Отключить все правила Gemini AI',
-        'arg_sync_rules': 'Синхронизировать правила с GitHub (thefarrukhdev/agyhub)'
+        'arg_sync_rules': 'Синхронизировать правила с GitHub (thefarrukhdev/chatorbit)'
     },
     'uz': {
         'claude_arg_desc': 'claudehub - barcha loyihalardagi Claude Code chatlari',
@@ -303,6 +303,6 @@ TRANSLATIONS = {
         'arg_rules': "Gemini AI qoidalari holatini ko'rish va boshqarish",
         'arg_install_rules': "Barcha Gemini AI qoidalarini ~/.gemini/config/rules/ ga o'rnatish va faollashtirish",
         'arg_uninstall_rules': "Barcha Gemini AI qoidalarini o'chirib qo'yish",
-        'arg_sync_rules': "Qoidalarni GitHub (thefarrukhdev/agyhub) dan yangilash"
+        'arg_sync_rules': "Qoidalarni GitHub (thefarrukhdev/chatorbit) dan yangilash"
     }
 }

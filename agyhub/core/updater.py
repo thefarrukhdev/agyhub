@@ -12,8 +12,8 @@ from typing import Optional, Tuple
 from agyhub import VERSION
 from agyhub.ui.colors import Colors
 
-_VERSION_URL = 'https://raw.githubusercontent.com/thefarrukhdev/agyhub/master/agyhub/__init__.py'
-_REPO_URL = 'git+https://github.com/thefarrukhdev/agyhub.git'
+_VERSION_URL = 'https://raw.githubusercontent.com/thefarrukhdev/chatorbit/master/agyhub/__init__.py'
+_REPO_URL = 'git+https://github.com/thefarrukhdev/chatorbit.git'
 
 
 def _version_key(version: str) -> Tuple[int, ...]:
